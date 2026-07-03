@@ -688,7 +688,7 @@ export function AppProvider({ children }) {
     const reader = new FileReader()
     reader.onload = async (ev) => {
       try {
-        const d = JSON.parse(ev.target?.result)
+        const d = JSON.parse(ev.target?.result.replace(/^\uFEFF/, ''))
         if (!d.rooms || !d.settings) { toast('ไฟล์ JSON ไม่ถูกต้อง', true); return }
         await api('/api/import', 'POST', d)
         await fetchAll()

@@ -108,18 +108,23 @@ export default function Room() {
     })
   }
 
+  const getDepositText = (res) => {
+    if (!res || !res.deposit) return ''
+    return ` (มัดจำ ${res.deposit.toLocaleString()})`
+  }
+
   const getResidentName = (room) => {
     const isDaily = room.rentalType === 'daily' || room.rentalType === 'รายวัน'
     if (isDaily) {
       const current = getCurrentResident(room)
-      if (current) return current.name
+      if (current) return current.name + getDepositText(current)
       const upcoming = getUpcomingResidents(room)
-      if (upcoming.length) return upcoming[0].name
+      if (upcoming.length) return upcoming[0].name + getDepositText(upcoming[0])
       return ''
     }
     if (room.residentId) {
       const res = residents.find(r => r.id === room.residentId)
-      if (res) return res.name
+      if (res) return res.name + getDepositText(res)
     }
     return room.tenantName || ''
   }

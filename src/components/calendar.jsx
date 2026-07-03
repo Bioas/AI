@@ -31,6 +31,7 @@ export default function Calendar() {
   const [formDiscount, setFormDiscount] = useState(0)
   const [formNote, setFormNote] = useState('')
   const [formPhone, setFormPhone] = useState('')
+  const [formDeposit, setFormDeposit] = useState(0)
   const [formTenantType, setFormTenantType] = useState('individual')
   const [saving, setSaving] = useState(false)
   const [isEditingDetail, setIsEditingDetail] = useState(false)
@@ -239,6 +240,7 @@ export default function Calendar() {
     setFormRoom(roomId || (dailyRooms.length > 0 ? dailyRooms[0].id : ''))
     setFormExtraBed(0)
     setFormDiscount(0)
+    setFormDeposit(0)
     setFormNote('')
     setFormPhone('')
     setFormTenantType('individual')
@@ -264,7 +266,7 @@ export default function Calendar() {
       const res = await api('/api/residents', 'POST', {
         name: formName.trim(), idCard: '', phone: formPhone.trim(), email: '',
         roomId: formRoom, moveInDate: formCheckIn, moveOutDate: formCheckOut,
-        deposit: 0, licensePlate: '', emergencyContact: '', emergencyPhone: '',
+        deposit: formDeposit, licensePlate: '', emergencyContact: '', emergencyPhone: '',
         lineUserId: '', rentalType: 'daily', tenantType: formTenantType,
         note: formNote,
       })
@@ -293,7 +295,7 @@ export default function Calendar() {
         id: detailResidentId, name: formName.trim(),
         moveInDate: formCheckIn, moveOutDate: formCheckOut,
         roomId: detailRoomId, rentalType: 'daily',
-        note: formNote,
+        deposit: formDeposit, note: formNote,
       })
       const room = rooms.find(r => r.id === detailRoomId)
       if (room) {
@@ -687,16 +689,16 @@ export default function Calendar() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="grid grid-cols-3 gap-3 sm:gap-4">
               <div>
                 <label className="block text-xs font-medium text-neutral-600 mb-1">เตียงเสริม</label>
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setFormExtraBed(Math.max(0, formExtraBed - 1))}
-                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-neutral-200 flex items-center justify-center text-neutral-600 hover:bg-neutral-50 transition-colors text-base sm:text-lg font-medium">−</button>
-                  <span className="w-7 sm:w-8 text-center text-sm font-semibold text-neutral-800">{formExtraBed}</span>
-                  <button type="button" onClick={() => setFormExtraBed(Math.min(5, formExtraBed + 1))}
-                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-neutral-200 flex items-center justify-center text-neutral-600 hover:bg-neutral-50 transition-colors text-base sm:text-lg font-medium">+</button>
-                </div>
+                <Select value={String(formExtraBed)} onChange={(v) => setFormExtraBed(Number(v))}
+                  options={[0,1,2,3,4].map(n => ({ value: String(n), label: n === 0 ? 'ไม่มี' : `${n} เตียง` }))} />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-neutral-600 mb-1">มัดจำ (บาท)</label>
+                <input type="number" min="0" value={formDeposit} onChange={e => setFormDeposit(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full h-9 sm:h-10 px-3 rounded-xl border border-neutral-200 text-sm text-neutral-800 focus:outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-100 transition-all" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-neutral-600 mb-1">ส่วนลด (บาท)</label>
@@ -767,16 +769,16 @@ export default function Calendar() {
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  <div className="grid grid-cols-3 gap-3 sm:gap-4">
                     <div>
                       <label className="block text-xs font-medium text-neutral-600 mb-1">เตียงเสริม</label>
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => setFormExtraBed(Math.max(0, formExtraBed - 1))}
-                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-neutral-200 flex items-center justify-center text-neutral-600 hover:bg-neutral-50 transition-colors text-base sm:text-lg font-medium">−</button>
-                        <span className="w-7 sm:w-8 text-center text-sm font-semibold text-neutral-800">{formExtraBed}</span>
-                        <button type="button" onClick={() => setFormExtraBed(Math.min(5, formExtraBed + 1))}
-                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-neutral-200 flex items-center justify-center text-neutral-600 hover:bg-neutral-50 transition-colors text-base sm:text-lg font-medium">+</button>
-                      </div>
+                      <Select value={String(formExtraBed)} onChange={(v) => setFormExtraBed(Number(v))}
+                        options={[0,1,2,3,4].map(n => ({ value: String(n), label: n === 0 ? 'ไม่มี' : `${n} เตียง` }))} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-600 mb-1">มัดจำ (บาท)</label>
+                      <input type="number" min="0" value={formDeposit} onChange={e => setFormDeposit(Math.max(0, Number(e.target.value) || 0))}
+                        className="w-full h-9 sm:h-10 px-3 rounded-xl border border-neutral-200 text-sm text-neutral-800 focus:outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-100 transition-all" />
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-neutral-600 mb-1">ส่วนลด (บาท)</label>
@@ -860,6 +862,7 @@ export default function Calendar() {
                     setFormCheckOut(rs.moveOutDate ? rs.moveOutDate.split('T')[0] : '')
                     setFormExtraBed(rm.extraBed || 0)
                     setFormDiscount(rm.discount || 0)
+                    setFormDeposit(rs.deposit || 0)
                     setFormNote(rs?.note || '')
                   }
                   setIsEditingDetail(true)

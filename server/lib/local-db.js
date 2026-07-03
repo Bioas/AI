@@ -27,7 +27,7 @@ function ensureDbFile() {
 function readDb() {
   ensureDbFile()
   const raw = fs.readFileSync(DB_PATH, 'utf-8')
-  return JSON.parse(raw)
+  return JSON.parse(raw.replace(/^\uFEFF/, ''))
 }
 
 function writeDb(data) {

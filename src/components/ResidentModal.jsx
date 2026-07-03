@@ -248,7 +248,7 @@ export default function ResidentModal() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-xl font-bold text-neutral-800 truncate">{name}</h2>
+                    <h2 className="text-xl font-bold text-neutral-800 truncate">{name}{deposit ? <span className="text-base font-normal text-neutral-500"> (มัดจำ {Number(deposit).toLocaleString()})</span> : null}</h2>
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-lime-50 text-lime-700 border border-lime-200/50">{typeLabel}</span>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-sm text-neutral-500">
@@ -375,6 +375,21 @@ export default function ResidentModal() {
                 <div className="text-sm text-neutral-700 whitespace-pre-wrap">{note}</div>
               </div>
             )}
+
+            {/* Daily deposit info */}
+            {rentalType === 'daily' && deposit ? (
+              <div className="bg-violet-50/30 rounded-2xl p-4 border border-violet-100/40">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-6 h-6 rounded-lg bg-violet-100 flex items-center justify-center">
+                    <svg className="w-3.5 h-3.5 text-violet-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                  </div>
+                  <span className="text-xs font-semibold text-violet-700 tracking-wide">ค่ามัดจำ</span>
+                </div>
+                <div>
+                  <div className="text-sm font-medium text-neutral-800">{Number(deposit).toLocaleString()} บาท</div>
+                </div>
+              </div>
+            ) : null}
 
             {/* Daily company info */}
             {rentalType === 'daily' && tenantType === 'company' && (
