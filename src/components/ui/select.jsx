@@ -26,7 +26,7 @@ export default function Select({ value, onChange, options, placeholder = 'เล
 
   const selected = options.find(o => o.value === value)
   const filtered = searchable
-    ? options.filter(o => String(o.label).toLowerCase().includes(q.toLowerCase()))
+    ? options.filter(o => o.disabled || String(o.label).toLowerCase().includes(q.toLowerCase()))
     : options
 
   return (
@@ -65,21 +65,29 @@ export default function Select({ value, onChange, options, placeholder = 'เล
             )}
             <div className="max-h-60 overflow-y-auto py-1">
               {filtered.map(opt => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => { onChange(opt.value); setOpen(false); setQ('') }}
-                  className={`w-full px-3.5 py-2.5 text-sm text-left flex items-center justify-between transition-colors hover:bg-lime-50 ${opt.value === value ? 'text-lime-700 font-medium bg-lime-50/50' : 'text-neutral-700'}`}
-                >
-                  <span className="truncate">{opt.label}</span>
-                  {opt.value === value && (
-                    <svg className="w-4 h-4 text-lime-500 shrink-0 ml-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                </button>
+                opt.disabled ? (
+                  <div key={opt.value}
+                    className="px-3.5 py-2 text-[11px] font-semibold text-neutral-400 uppercase tracking-wider bg-neutral-50/50 border-b border-t border-neutral-100/60"
+                  >
+                    {opt.label}
+                  </div>
+                ) : (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => { onChange(opt.value); setOpen(false); setQ('') }}
+                    className={`w-full px-3.5 py-2.5 text-sm text-left flex items-center justify-between transition-colors hover:bg-lime-50 ${opt.value === value ? 'text-lime-700 font-medium bg-lime-50/50' : 'text-neutral-700'}`}
+                  >
+                    <span className="truncate">{opt.label}</span>
+                    {opt.value === value && (
+                      <svg className="w-4 h-4 text-lime-500 shrink-0 ml-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </button>
+                )
               ))}
-              {filtered.length === 0 && (
+              {filtered.filter(o => !o.disabled).length === 0 && (
                 <div className="px-3.5 py-3 text-xs text-neutral-400 text-center">ไม่พบตัวเลือก</div>
               )}
             </div>

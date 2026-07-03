@@ -26,7 +26,7 @@ function FieldInput({ value, onChange, onBlur, onKeyDown, color }) {
   )
 }
 
-export default function EditableBillPreview({ type, fields, items, onFieldChange, onItemsChange }) {
+export default function EditableBillPreview({ type, isDaily, fields, items, onFieldChange, onItemsChange }) {
   const { settings } = useApp()
   const [editingKey, setEditingKey] = useState(null)
   const [editVal, setEditVal] = useState('')
@@ -200,6 +200,7 @@ export default function EditableBillPreview({ type, fields, items, onFieldChange
             <tr className={`border-b-2 ${totalSeparatorCls}`}>
               <th className={`text-left pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>รายการ</th>
               <th className={`text-left pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>รายละเอียด</th>
+              {isDaily && <th className={`text-right pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>ราคา/หน่วย</th>}
               <th className={`text-right pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>จำนวนเงิน</th>
             </tr>
           </thead>
@@ -211,6 +212,11 @@ export default function EditableBillPreview({ type, fields, items, onFieldChange
               <tr key={i} className={`border-b ${isInvoice ? 'border-amber-50' : 'border-emerald-50'}`}>
                 <td className="py-2 pr-2 text-neutral-800">{item.desc}</td>
                 <td className="py-2 pr-2 text-[12px] text-neutral-400">{item.detail}</td>
+                {isDaily && (
+                  <td className="py-2 pr-3 text-right text-[12px] text-neutral-500">
+                    {item.unitPrice != null ? `${item.unitPrice.toLocaleString()}${item.unit ? `/${item.unit}` : ''}` : '—'}
+                  </td>
+                )}
                 <td className="py-2 text-right font-medium text-neutral-800">
                   {editingAmt ? (
                     <input

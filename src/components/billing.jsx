@@ -13,6 +13,7 @@ import ReceiptPreview from './ReceiptPreview'
 import ReloadButton from './ui/reload-button'
 import Button from './ui/button'
 import Modal from './ui/modal'
+import PreviewWrapper from './ui/preview-wrapper'
 import EditableBillPreview from './EditableBillPreview'
 import Select from './ui/select'
 import { getCurrentMonth } from '../lib/api'
@@ -122,6 +123,7 @@ export default function Billing() {
     month: getCurrentMonth(),
   })
   const [selectedResidentId, setSelectedResidentId] = useState('')
+  const [isDailyResident, setIsDailyResident] = useState(false)
   const [editableBillItems, setEditableBillItems] = useState([])
   const [savingBill, setSavingBill] = useState(false)
 
@@ -488,7 +490,7 @@ export default function Billing() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <button onClick={() => { setCreateBillType('invoice'); setCreateBillStep('edit'); setSelectedResidentId(''); setEditableBillItems([]); setEditableBillFields({ docNumber: '', date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }), tenant: '', room: '', month: getCurrentMonth() }) }}
+              <button onClick={() => { setCreateBillType('invoice'); setCreateBillStep('edit'); setSelectedResidentId(''); setIsDailyResident(false); setEditableBillItems([]); setEditableBillFields({ docNumber: '', date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }), tenant: '', room: '', month: getCurrentMonth() }) }}
                 className="flex flex-col items-center gap-4 p-8 rounded-2xl border-2 border-dashed border-lime-300 bg-lime-50/30 hover:bg-lime-50/60 transition-all group">
                 <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-lime-400 to-lime-500 flex items-center justify-center text-white group-hover:scale-110 transition-transform shadow-sm">
                   <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -500,7 +502,7 @@ export default function Billing() {
                 </div>
               </button>
 
-              <button onClick={() => { setCreateBillType('receipt'); setCreateBillStep('edit'); setSelectedResidentId(''); setEditableBillItems([]); setEditableBillFields({ docNumber: '', date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }), tenant: '', room: '', month: getCurrentMonth() }) }}
+              <button onClick={() => { setCreateBillType('receipt'); setCreateBillStep('edit'); setSelectedResidentId(''); setIsDailyResident(false); setEditableBillItems([]); setEditableBillFields({ docNumber: '', date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }), tenant: '', room: '', month: getCurrentMonth() }) }}
                 className="flex flex-col items-center gap-4 p-8 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/30 hover:bg-emerald-50/60 transition-all group">
                 <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-500 flex items-center justify-center text-white group-hover:scale-110 transition-transform shadow-sm">
                   <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -543,6 +545,7 @@ export default function Billing() {
                   setSelectedResidentId(val || '')
                   if (!val) {
                     setEditableBillItems([])
+                    setIsDailyResident(false)
                     return
                   }
                   const res = residents.find(r => r.id === val)
@@ -550,14 +553,32 @@ export default function Billing() {
                   const room = rooms.find(rm => rm.id === res.roomId)
                   if (!room) return
                   const inv = calcInv(room, invMonth || getCurrentMonth())
+                  const isDaily = room?.rentalType === 'daily' || room?.rentalType === 'รายวัน'
+                  setIsDailyResident(isDaily)
                   const cf = Number(settings?.commonFee) || 0
                   const inf = Number(settings?.internetFee) || 0
+                  const perDay = inv.rent / (inv.days || 1)
                   const items = [
-                    { desc: 'ค่าเช่าห้อง', detail: `ห้อง ${room.roomNumber || room.number}`, amount: inv.rent },
-                    { desc: 'ค่าไฟฟ้า', detail: `${inv.elecUnits} หน่วย × ${inv.rateElec} บาท`, amount: inv.elecCost },
-                    { desc: 'ค่าน้ำประปา', detail: inv.waterUnits <= 4 && inv.waterUnits > 0 ? 'เหมาจ่าย' : `${inv.waterUnits} หน่วย × ${inv.rateWater} บาท`, amount: inv.waterCost },
-                    ...(cf > 0 ? [{ desc: 'ค่าส่วนกลาง', detail: '', amount: cf }] : []),
-                    ...(inf > 0 ? [{ desc: 'ค่าอินเทอร์เน็ต', detail: '', amount: inf }] : []),
+                    {
+                      desc: 'ค่าเช่าห้อง',
+                      detail: isDaily ? `${inv.days || 1} วัน (วันละ ${perDay.toLocaleString()} บาท)` : `ห้อง ${room.roomNumber || room.number}`,
+                      amount: inv.rent,
+                      ...(isDaily ? { unitPrice: perDay, unit: 'วัน' } : {}),
+                    },
+                    {
+                      desc: 'ค่าไฟฟ้า',
+                      detail: `${inv.elecUnits} หน่วย × ${inv.rateElec} บาท`,
+                      amount: inv.elecCost,
+                      ...(isDaily ? { unitPrice: inv.rateElec, unit: 'หน่วย' } : {}),
+                    },
+                    {
+                      desc: 'ค่าน้ำประปา',
+                      detail: inv.waterUnits <= 4 && inv.waterUnits > 0 ? 'เหมาจ่าย' : `${inv.waterUnits} หน่วย × ${inv.rateWater} บาท`,
+                      amount: inv.waterCost,
+                      ...(isDaily ? { unitPrice: inv.rateWater, unit: 'หน่วย' } : {}),
+                    },
+                    ...(cf > 0 ? [{ desc: 'ค่าส่วนกลาง', detail: '', amount: cf, ...(isDaily ? { unitPrice: cf, unit: '' } : {}) }] : []),
+                    ...(inf > 0 ? [{ desc: 'ค่าอินเทอร์เน็ต', detail: '', amount: inf, ...(isDaily ? { unitPrice: inf, unit: '' } : {}) }] : []),
                   ]
                   setEditableBillItems(items)
                   setEditableBillFields(prev => ({
@@ -566,17 +587,28 @@ export default function Billing() {
                     room: room ? (room.roomNumber || room.number || '') : '',
                   }))
                 }}
-                options={[
-                  { value: '', label: '— เลือกผู้เช่า —' },
-                  ...residents
-                    .filter(r => r.name)
-                    .map(r => {
-                      const room = rooms.find(rm => rm.id === r.roomId)
-                      const roomLabel = room ? `ห้อง ${room.roomNumber || room.number}` : ''
-                      return { value: r.id, label: `${r.name}${roomLabel ? ` — ${roomLabel}` : ''}` }
-                    })
-                    .sort((a, b) => a.label.localeCompare(b.label, 'th'))
-                ]}
+                options={(() => {
+                  const monthly = []
+                  const daily = []
+                  for (const r of residents) {
+                    if (!r.name) continue
+                    const room = rooms.find(rm => rm.id === r.roomId)
+                    const roomLabel = room ? `ห้อง ${room.roomNumber || room.number}` : ''
+                    const opt = { value: r.id, label: `${r.name}${roomLabel ? ` — ${roomLabel}` : ''}` }
+                    const isDaily = room?.rentalType === 'daily' || room?.rentalType === 'รายวัน'
+                    if (isDaily) daily.push(opt)
+                    else monthly.push(opt)
+                  }
+                  monthly.sort((a, b) => a.label.localeCompare(b.label, 'th'))
+                  daily.sort((a, b) => a.label.localeCompare(b.label, 'th'))
+                  return [
+                    { value: '', label: '— เลือกผู้เช่า —' },
+                    { value: '__monthly_header', label: 'รายเดือน', disabled: true },
+                    ...monthly,
+                    { value: '__daily_header', label: 'รายวัน', disabled: true },
+                    ...daily,
+                  ]
+                })()}
                 searchable
                 placeholder="พิมพ์ค้นหาชื่อผู้เช่า..."
               />
@@ -585,13 +617,16 @@ export default function Billing() {
               </p>
             </div>
 
-            <EditableBillPreview
-              type={createBillType}
-              fields={editableBillFields}
-              items={editableBillItems}
-              onFieldChange={(key, value) => setEditableBillFields(prev => ({ ...prev, [key]: value }))}
-              onItemsChange={(newItems) => setEditableBillItems(newItems)}
-            />
+            <PreviewWrapper>
+              <EditableBillPreview
+                type={createBillType}
+                isDaily={isDailyResident}
+                fields={editableBillFields}
+                items={editableBillItems}
+                onFieldChange={(key, value) => setEditableBillFields(prev => ({ ...prev, [key]: value }))}
+                onItemsChange={(newItems) => setEditableBillItems(newItems)}
+              />
+            </PreviewWrapper>
             <div className="flex gap-3 justify-end mt-6 pt-4 border-t border-neutral-100">
               <button onClick={() => setCreateBillStep('select')}
                 className="h-9 px-4 rounded-xl text-sm font-medium text-neutral-500 hover:bg-neutral-100 transition-colors">

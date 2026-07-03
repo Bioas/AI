@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
+import { lazy, Suspense, useEffect, useCallback } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { SpeedInsights } from '@vercel/speed-insights/react'
@@ -6,6 +6,7 @@ import Sidebar from './components/Sidebar'
 import ToastContainer from './components/Toast'
 import { useApp } from './context/AppContext'
 import Spinner from './components/ui/spinner'
+import PreviewWrapper from './components/ui/preview-wrapper'
 
 const Dashboard = lazy(() => import('./components/dashboard'))
 const Room = lazy(() => import('./components/room'))
@@ -21,32 +22,6 @@ const ResidentModal = lazy(() => import('./components/ResidentModal'))
 const InvoicePreview = lazy(() => import('./components/InvoicePreview'))
 const ReceiptPreview = lazy(() => import('./components/ReceiptPreview'))
 const ModalOverlay = lazy(() => import('./components/ui/modal'))
-
-function PreviewWrapper({ children }) {
-  const outerRef = useRef(null)
-  const innerRef = useRef(null)
-  const [dim, setDim] = useState(null)
-
-  useLayoutEffect(() => {
-    const outer = outerRef.current
-    const inner = innerRef.current
-    if (!outer || !inner) return
-    const cw = outer.clientWidth
-    const s = Math.min(1, cw / 550)
-    setDim({ scale: s, height: inner.scrollHeight * s })
-  }, [])
-
-  const scale = dim?.scale ?? 1
-  const height = dim?.height ?? 0
-
-  return (
-    <div ref={outerRef} className="overflow-hidden" style={{ height: height || 'auto' }}>
-      <div ref={innerRef} data-preview-scaler="true" style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: 550 }}>
-        {children}
-      </div>
-    </div>
-  )
-}
 
 export default function App() {
   const { modal, viewInv, downloadPdf, sendPdfToLine, setModal, settings } = useApp()
