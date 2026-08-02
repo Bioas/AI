@@ -2,7 +2,7 @@ import { motion } from 'framer-motion'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
-import { naturalSortRoomNumber } from '../lib/constants'
+import { naturalSortRoomNumber, waterFlatDetail } from '../lib/constants'
 import DatePickerField from './ui/datepicker'
 import Card, { CardContent } from './ui/card'
 import PageHeader from './ui/page-header'
@@ -573,7 +573,7 @@ export default function Billing() {
                     },
                     {
                       desc: 'ค่าน้ำประปา',
-                      detail: inv.waterUnits <= 4 && inv.waterUnits > 0 ? 'เหมาจ่าย' : `${inv.waterUnits} หน่วย × ${inv.rateWater} บาท`,
+                      detail: waterFlatDetail(inv.waterUnits, inv.rateWater, settings),
                       amount: inv.waterCost,
                       ...(isDaily ? { unitPrice: inv.rateWater, unit: 'หน่วย' } : {}),
                     },

@@ -91,6 +91,9 @@ export function RatesModal({ onClose }) {
   const { settings, fetchAll, toast } = useApp()
   const [rateElec, setRateElec] = useState(settings.rateElec?.toString() || '7')
   const [rateWater, setRateWater] = useState(settings.rateWater?.toString() || '20')
+  const [waterFlatEnabled, setWaterFlatEnabled] = useState(settings.waterFlatEnabled !== false)
+  const [waterFlatCap, setWaterFlatCap] = useState(settings.waterFlatCap?.toString() || '4')
+  const [waterFlatFee, setWaterFlatFee] = useState(settings.waterFlatFee?.toString() || '150')
   const [commonFee, setCommonFee] = useState(settings.commonFee?.toString() || '0')
   const [internetFee, setInternetFee] = useState(settings.internetFee?.toString() || '0')
   const [extraBedRate, setExtraBedRate] = useState(settings.extraBedRate?.toString() || '200')
@@ -100,7 +103,7 @@ export function RatesModal({ onClose }) {
     setSaving(true)
     try {
       const { api } = await import('../lib/api')
-      await api('/api/settings', 'POST', { ...settings, rateElec: parseFloat(rateElec) || 7, rateWater: parseFloat(rateWater) || 20, commonFee: parseFloat(commonFee) || 0, internetFee: parseFloat(internetFee) || 0, extraBedRate: parseFloat(extraBedRate) || 200 })
+      await api('/api/settings', 'POST', { ...settings, rateElec: parseFloat(rateElec) || 7, rateWater: parseFloat(rateWater) || 20, waterFlatEnabled, waterFlatCap: waterFlatCap === '' ? 4 : parseFloat(waterFlatCap), waterFlatFee: waterFlatFee === '' ? 150 : parseFloat(waterFlatFee), commonFee: parseFloat(commonFee) || 0, internetFee: parseFloat(internetFee) || 0, extraBedRate: parseFloat(extraBedRate) || 200 })
       await fetchAll(); toast('บันทึกอัตราค่าใช้จ่ายเรียบร้อย'); onClose()
     } catch (e) { toast(`บันทึกไม่สำเร็จ: ${e.message}`, true) }
     setSaving(false)
@@ -114,6 +117,30 @@ export function RatesModal({ onClose }) {
         <Input label="ค่าส่วนกลาง (บาท/เดือน)" type="number" value={commonFee} onChange={e => setCommonFee(e.target.value)} />
         <Input label="ค่าอินเทอร์เน็ต (บาท/เดือน)" type="number" value={internetFee} onChange={e => setInternetFee(e.target.value)} />
         <Input label="ค่าเตียงเสริม (บาท/เตียง)" type="number" value={extraBedRate} onChange={e => setExtraBedRate(e.target.value)} />
+      </div>
+
+      <div className="pt-4 mt-4 border-t border-neutral-100">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h4 className="text-sm font-semibold text-neutral-800">ระบบเหมาจ่ายค่าน้ำ</h4>
+            <p className="text-xs text-neutral-400 mt-0.5">เมื่อเปิดใช้งาน หน่วย 0–{waterFlatCap === '' ? 4 : waterFlatCap} คิดเหมาจ่าย {waterFlatFee === '' ? 150 : waterFlatFee} บาท เกินกว่านั้นคิดตามอัตรา</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWaterFlatEnabled(v => !v)}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ${waterFlatEnabled ? 'bg-lime-500' : 'bg-neutral-300'}`}
+            role="switch"
+            aria-checked={waterFlatEnabled}
+          >
+            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${waterFlatEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+          </button>
+        </div>
+        {waterFlatEnabled && (
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="เพดานเหมาจ่าย (หน่วย)" type="number" min="1" value={waterFlatCap} onChange={e => setWaterFlatCap(e.target.value)} placeholder="4" />
+            <Input label="ค่าเหมาจ่าย (บาท)" type="number" value={waterFlatFee} onChange={e => setWaterFlatFee(e.target.value)} placeholder="150" />
+          </div>
+        )}
       </div>
     </SettingFrame>
   )

@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { useApp } from '../context/AppContext'
-import { calcWaterCost, getPrevMeter } from '../lib/constants'
+import { calcWaterCost, isWaterFlat, getPrevMeter } from '../lib/constants'
 import Modal from './ui/modal'
 import Button from './ui/button'
 import Input from './ui/input'
@@ -58,7 +58,7 @@ export default function MeterModal({ room, onClose }) {
               <h4 className="text-xs font-semibold text-neutral-500 uppercase tracking-wider">มิเตอร์น้ำ</h4>
             </div>
             <Input label="เลขปัจจุบัน" type="number" value={curWater} onChange={e => setCurWater(e.target.value.replace(/\D/g, ''))} inputMode="numeric" />
-            {wu !== null && <p className="text-xs text-teal-600 font-medium mt-2">ใช้ไป {wu} หน่วย = {calcWaterCost(wu, rw).toLocaleString()} บาท{wu > 0 && wu <= 4 ? ' (เหมาจ่าย)' : ''}</p>}
+            {wu !== null && <p className="text-xs text-teal-600 font-medium mt-2">ใช้ไป {wu} หน่วย = {calcWaterCost(wu, rw, settings).toLocaleString()} บาท{isWaterFlat(wu, settings) ? ' (เหมาจ่าย)' : ''}</p>}
           </div>
         </div>
         <div className="flex gap-3 justify-end mt-6 pt-4 border-t border-neutral-100">

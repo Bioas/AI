@@ -3,7 +3,7 @@ import { useState, useMemo, useRef, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { api, getCurrentMonth } from '../lib/api'
-import { formatThaiDate, getContractStatus, getPrevMeter, calcWaterCost } from '../lib/constants'
+import { formatThaiDate, getContractStatus, getPrevMeter, calcWaterCost, waterFlatDetail, isWaterFlat } from '../lib/constants'
 import DatePickerField from './ui/datepicker'
 import Card, { CardContent } from './ui/card'
 import PageHeader from './ui/page-header'
@@ -268,7 +268,7 @@ export default function RoomDetailMonthly() {
   const elecUsage = curElec && prevElec !== '' ? Math.max(0, Number(curElec) - Number(prevElec)) : 0
   const waterUsage = curWater && prevWater !== '' ? Math.max(0, Number(curWater) - Number(prevWater)) : 0
   const elecCostVal = elecUsage * (settings?.rateElec || 7)
-  const waterCostVal = calcWaterCost(waterUsage, settings?.rateWater || 20)
+  const waterCostVal = calcWaterCost(waterUsage, settings?.rateWater || 20, settings || {})
 
   const handleSaveMeter = async () => {
     if (!room || !curElec || !curWater) {
@@ -646,7 +646,7 @@ export default function RoomDetailMonthly() {
             {hasData && (
               <div className="mt-2 pt-2 border-t border-dashed border-sky-200/30">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-neutral-400">{waterUsage} หน่วย × {settings?.rateWater || 20} บาท</span>
+                  <span className="text-[10px] text-neutral-400">{waterFlatDetail(waterUsage, settings?.rateWater || 20, settings || {})}</span>
                   <span className="text-xs font-semibold text-sky-600">{waterCostVal.toLocaleString()} บาท</span>
                 </div>
               </div>
@@ -1103,7 +1103,7 @@ export default function RoomDetailMonthly() {
                   className="w-full h-10 px-3.5 bg-white border border-neutral-200 rounded-xl text-sm text-neutral-800 placeholder:text-neutral-400 transition-all duration-200 focus:outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-100"
                   placeholder="เลขปัจจุบัน" />
                 {waterUsage > 0 && (
-                  <p className="text-xs text-teal-600 font-medium mt-2">ใช้ไป {waterUsage} หน่วย = {waterCostVal.toLocaleString()} บาท{waterUsage > 0 && waterUsage <= 4 ? ' (เหมาจ่าย)' : ''}</p>
+                  <p className="text-xs text-teal-600 font-medium mt-2">ใช้ไป {waterUsage} หน่วย = {waterCostVal.toLocaleString()} บาท{isWaterFlat(waterUsage, settings || {}) ? ' (เหมาจ่าย)' : ''}</p>
                 )}
               </div>
             </div>

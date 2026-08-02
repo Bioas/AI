@@ -5,7 +5,8 @@ const router = Router()
 
 const defaults = {
   dormName: 'หอพักสุขใจ', address: '123 ถ.สุขุมวิท กรุงเทพฯ', phone: '081-234-5678', taxId: '',
-  rateElec: 7, rateWater: 20, commonFee: 0, internetFee: 0, extraBedRate: 200,
+  rateElec: 7, rateWater: 20, waterFlatEnabled: true, waterFlatCap: 4, waterFlatFee: 150,
+  commonFee: 0, internetFee: 0, extraBedRate: 200,
   channelToken: '', channelSecret: '', logo: '', signature: '', stamp: '',
 }
 

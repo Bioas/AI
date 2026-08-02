@@ -65,7 +65,7 @@ export default function ContractPreview({ resident }) {
           </div>
           <div className="flex items-baseline gap-2 py-2 border-b border-emerald-50">
             <span className="text-[12px] text-emerald-600 whitespace-nowrap">ค่าน้ำประปา</span>
-            <span className="text-[12px] text-neutral-700">{settings.rateWater || 20} บาท/หน่วย</span>
+            <span className="text-[12px] text-neutral-700">{settings.rateWater || 20} บาท/หน่วย{settings.waterFlatEnabled !== false ? ` (เหมาจ่าย ${settings.waterFlatFee ?? 150} บาท สำหรับ 0-${settings.waterFlatCap ?? 4} หน่วยแรก)` : ''}</span>
           </div>
           <div className="flex items-baseline gap-2 py-2 col-span-2 border-b border-emerald-50">
             <span className="text-[12px] text-emerald-600 whitespace-nowrap">ประเภทห้อง</span>

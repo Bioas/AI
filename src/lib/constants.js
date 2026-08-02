@@ -52,10 +52,25 @@ export function getPrevMeter(roomId, monthStr, allMeters, fallbackElec = 0, fall
   return { elec: fallbackElec, water: fallbackWater }
 }
 
-export function calcWaterCost(units, rate) {
+export function calcWaterCost(units, rate, opts = {}) {
+  const flatEnabled = opts.flatEnabled !== false
+  const flatCap = opts.flatCap == null ? 4 : Number(opts.flatCap)
+  const flatFee = opts.flatFee == null ? 150 : Number(opts.flatFee)
   if (units === 0) return 0
-  if (units <= 4) return 150
-  return 150 + ((units - 4) * rate)
+  if (!flatEnabled || flatCap < 1) return units * rate
+  if (units <= flatCap) return flatFee
+  return flatFee + ((units - flatCap) * rate)
+}
+
+export function isWaterFlat(units, opts = {}) {
+  const flatEnabled = opts.flatEnabled !== false
+  const flatCap = opts.flatCap == null ? 4 : Number(opts.flatCap)
+  return flatEnabled && flatCap >= 1 && units > 0 && units <= flatCap
+}
+
+export function waterFlatDetail(units, rate, opts = {}) {
+  if (isWaterFlat(units, opts)) return 'เหมาจ่าย'
+  return `${units} หน่วย × ${rate} บาท`
 }
 
 export function naturalSortRoomNumber(a, b) {

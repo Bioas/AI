@@ -121,6 +121,7 @@ export default function Setting() {
           <dl className="divide-y divide-neutral-50">
             <InfoRow label="ค่าไฟ" value={`${settings.rateElec || 7} บาท/หน่วย`} />
             <InfoRow label="ค่าน้ำ" value={`${settings.rateWater || 20} บาท/หน่วย`} />
+            <InfoRow label="ระบบเหมาจ่ายน้ำ" value={settings.waterFlatEnabled === false ? 'ปิดใช้งาน' : `เปิดใช้งาน — 0–${settings.waterFlatCap ?? 4} หน่วย × ${settings.waterFlatFee ?? 150} บาท`} />
             <InfoRow label="ค่าส่วนกลาง" value={`${settings.commonFee || 0} บาท/เดือน`} />
             <InfoRow label="ค่าอินเทอร์เน็ต" value={`${settings.internetFee || 0} บาท/เดือน`} />
             <InfoRow label="ค่าเตียงเสริม" value={`${settings.extraBedRate || 200} บาท/เตียง`} />

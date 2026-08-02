@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react'
 import { api, getCurrentMonth } from '../lib/api'
-import { formatMonth, calcWaterCost, getPrevMeter } from '../lib/constants'
+import { formatMonth, calcWaterCost, waterFlatDetail, getPrevMeter } from '../lib/constants'
 
 const AppContext = createContext(null)
 
@@ -9,6 +9,7 @@ export function AppProvider({ children }) {
   const [meters, setMeters] = useState([])
   const [settings, setSettings] = useState({
     dormName: '', address: '', phone: '', taxId: '', rateElec: 7, rateWater: 20,
+    waterFlatEnabled: true, waterFlatCap: 4, waterFlatFee: 150,
     channelToken: '', channelSecret: '', logo: '', commonFee: 0, internetFee: 0, extraBedRate: 200, stamp: '',
   })
   const [toasts, setToasts] = useState([])
@@ -52,7 +53,7 @@ export function AppProvider({ children }) {
       { id: 'm5', roomId: '102', month: '2026-04', elec: 2200, water: 860 },
       { id: 'm6', roomId: '201', month: '2026-04', elec: 700, water: 250 },
     ]
-    const settings = { dormName: 'หอพักตัวอย่าง', address: '123 ถนนสุขใจ แขวงสนุก เขตบันเทิง กรุงเทพฯ 10100', phone: '021234567', rateElec: 7, rateWater: 20 }
+    const settings = { dormName: 'หอพักตัวอย่าง', address: '123 ถนนสุขใจ แขวงสนุก เขตบันเทิง กรุงเทพฯ 10100', phone: '021234567', rateElec: 7, rateWater: 20, waterFlatEnabled: true, waterFlatCap: 4, waterFlatFee: 150 }
     setRooms(rooms)
     setMeters(meters)
     setSettings(settings)
@@ -127,7 +128,7 @@ export function AppProvider({ children }) {
     const prev = getPrevMeter(room.id, m, meters, room.prevElecMeter || 0, room.prevWaterMeter || 0)
     const eu = Math.max(0, Number(cur.elec || 0) - Number(prev.elec || 0))
     const wu = Math.max(0, Number(cur.water || 0) - Number(prev.water || 0))
-    const waterCost = calcWaterCost(wu, settings.rateWater)
+    const waterCost = calcWaterCost(wu, settings.rateWater, settings)
     const resident = room.residentId ? residents.find(r => r.id === room.residentId) : null
     const roomNumber = room.roomNumber || room.number
     const rentPrice = room.rentPrice || room.rent
@@ -541,7 +542,7 @@ export function AppProvider({ children }) {
       const items = [
         { desc: 'ค่าเช่าห้อง', detail: `ห้อง ${inv.room}`, amount: inv.rent },
         { desc: 'ค่าไฟฟ้า', detail: `${inv.elecUnits} หน่วย × ${inv.rateElec} บาท`, amount: inv.elecCost },
-        { desc: 'ค่าน้ำประปา', detail: inv.waterUnits <= 4 && inv.waterUnits > 0 ? 'เหมาจ่าย' : `${inv.waterUnits} หน่วย × ${inv.rateWater} บาท`, amount: inv.waterCost },
+        { desc: 'ค่าน้ำประปา', detail: waterFlatDetail(inv.waterUnits, inv.rateWater, settings), amount: inv.waterCost },
         ...(cf > 0 ? [{ desc: 'ค่าส่วนกลาง', detail: '', amount: cf }] : []),
         ...(inf > 0 ? [{ desc: 'ค่าอินเทอร์เน็ต', detail: '', amount: inf }] : []),
       ]

@@ -112,17 +112,21 @@ function buildInvoiceHtml(data) {
     room, tenant, month, rent, elecUnits, elecCost, waterUnits, waterCost,
     total, rateElec, rateWater, prevElec, curElec, prevWater, curWater,
     dormName, address, phone, logo, qrCode, commonFee, internetFee,
+    waterFlatEnabled, waterFlatCap,
   } = data
 
   const issueDate = formatIssueDate()
   const monthLabel = formatMonth(month)
   const cf = Number(commonFee) || 0
   const inf = Number(internetFee) || 0
+  const flatEnabled = waterFlatEnabled !== false
+  const flatCap = waterFlatCap == null ? 4 : Number(waterFlatCap)
+  const isFlatWater = flatEnabled && Number(waterUnits) > 0 && Number(waterUnits) <= flatCap
 
   const items = [
     { desc: 'ค่าเช่าห้อง', detail: `ห้อง ${room}`, amount: Number(rent) },
     { desc: 'ค่าไฟฟ้า', detail: `${fmt(elecUnits)} หน่วย × ${fmt(rateElec)} บาท`, amount: Number(elecCost) },
-    { desc: 'ค่าน้ำประปา', detail: Number(waterUnits) <= 4 && Number(waterUnits) > 0 ? 'เหมาจ่าย' : `${fmt(waterUnits)} หน่วย × ${fmt(rateWater)} บาท`, amount: Number(waterCost) },
+    { desc: 'ค่าน้ำประปา', detail: isFlatWater ? 'เหมาจ่าย' : `${fmt(waterUnits)} หน่วย × ${fmt(rateWater)} บาท`, amount: Number(waterCost) },
     ...(cf > 0 ? [{ desc: 'ค่าส่วนกลาง', detail: '', amount: cf }] : []),
     ...(inf > 0 ? [{ desc: 'ค่าอินเทอร์เน็ต', detail: '', amount: inf }] : []),
   ]
@@ -257,7 +261,12 @@ function buildContractHtml(data) {
     deposit, emergencyContact, emergencyPhone,
     roomNumber, rentPrice, roomType,
     dormName, address, dormPhone, logo, rateElec, rateWater,
+    waterFlatEnabled, waterFlatCap, waterFlatFee,
   } = data
+
+  const flatEnabled = waterFlatEnabled !== false
+  const flatCap = waterFlatCap == null ? 4 : Number(waterFlatCap)
+  const flatFee = waterFlatFee == null ? 150 : Number(waterFlatFee)
 
   const now = new Date()
   const y = now.getFullYear() + 543
@@ -385,7 +394,7 @@ table.contract-table td:first-child {
       <tr><td>อัตราค่าเช่า</td><td style="font-weight:500;color:#1f2937;">${fmt(rentPrice || 0)} บาท/เดือน</td></tr>
       <tr><td>ค่ามัดจำ</td><td style="font-weight:500;color:#1f2937;">${fmt(deposit || 0)} บาท</td></tr>
       <tr><td>ค่าไฟฟ้า</td><td>หน่วยละ ${fmt(rateElec || 7)} บาท</td></tr>
-      <tr><td>ค่าน้ำประปา</td><td>หน่วยละ ${fmt(rateWater || 20)} บาท (เหมาจ่าย 150 บาท สำหรับ 0-4 หน่วยแรก)</td></tr>
+      <tr><td>ค่าน้ำประปา</td><td>หน่วยละ ${fmt(rateWater || 20)} บาท${flatEnabled ? ` (เหมาจ่าย ${fmt(flatFee)} บาท สำหรับ 0-${flatCap} หน่วยแรก)` : ''}</td></tr>
       <tr><td>ประเภทห้อง</td><td>${roomType || '—'}</td></tr>
     </tbody>
   </table>
