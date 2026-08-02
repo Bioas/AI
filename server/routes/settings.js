@@ -15,7 +15,7 @@ router.get('/', async (req, res) => {
     const client = await connectDB()
     const db = client.db('dorm_billing')
     const s = await db.collection('settings').findOne({ _id: 'default' })
-    res.status(200).json(s || defaults)
+    res.status(200).json({ ...defaults, ...(s || {}) })
   } catch (e) {
     console.error('GET /api/settings error:', e)
     res.status(200).json(defaults)

@@ -53,9 +53,9 @@ export function getPrevMeter(roomId, monthStr, allMeters, fallbackElec = 0, fall
 }
 
 export function calcWaterCost(units, rate, opts = {}) {
-  const flatEnabled = opts.flatEnabled !== false
-  const flatCap = opts.flatCap == null ? 4 : Number(opts.flatCap)
-  const flatFee = opts.flatFee == null ? 150 : Number(opts.flatFee)
+  const flatEnabled = opts.waterFlatEnabled !== false
+  const flatCap = opts.waterFlatCap == null ? 4 : Number(opts.waterFlatCap)
+  const flatFee = opts.waterFlatFee == null ? 150 : Number(opts.waterFlatFee)
   if (units === 0) return 0
   if (!flatEnabled || flatCap < 1) return units * rate
   if (units <= flatCap) return flatFee
@@ -63,8 +63,8 @@ export function calcWaterCost(units, rate, opts = {}) {
 }
 
 export function isWaterFlat(units, opts = {}) {
-  const flatEnabled = opts.flatEnabled !== false
-  const flatCap = opts.flatCap == null ? 4 : Number(opts.flatCap)
+  const flatEnabled = opts.waterFlatEnabled !== false
+  const flatCap = opts.waterFlatCap == null ? 4 : Number(opts.waterFlatCap)
   return flatEnabled && flatCap >= 1 && units > 0 && units <= flatCap
 }
 
