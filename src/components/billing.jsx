@@ -2,7 +2,7 @@ import { motion } from 'framer-motion'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
-import { naturalSortRoomNumber, THAI_SHORT_MONTHS } from '../lib/constants'
+import { naturalSortRoomNumber } from '../lib/constants'
 import DatePickerField from './ui/datepicker'
 import Card, { CardContent } from './ui/card'
 import PageHeader from './ui/page-header'
@@ -14,7 +14,7 @@ import ReloadButton from './ui/reload-button'
 import Button from './ui/button'
 import Modal from './ui/modal'
 import PreviewWrapper from './ui/preview-wrapper'
-import EditableBillPreview from './EditableBillPreview'
+import EditableBillPreview, { parseThaiDate } from './EditableBillPreview'
 import Select from './ui/select'
 import { getCurrentMonth } from '../lib/api'
 
@@ -452,17 +452,37 @@ export default function Billing() {
     setSavingBill(true)
     try {
       const matchedRoom = rooms.find(r => (r.roomNumber || r.number) === editableBillFields.room)
-      // รายวันไม่มีช่องเดือน — ใช้เดือนของวันเช็คอิน (วันที่เก็บเป็นข้อความไทย เช่น "24 ธ.ค. 2569")
-      const stayMatch = /^\d{1,2}\s+(\S+)\s+(\d{4})$/.exec(editableBillFields.checkIn || '')
-      const stayMi = stayMatch ? THAI_SHORT_MONTHS.indexOf(stayMatch[1]) : -1
-      const stayMonth = stayMi > 0 ? `${Number(stayMatch[2]) - 543}-${String(stayMi).padStart(2, '0')}` : ''
+      const isDaily = createBillRental === 'daily'
+      const toIso = (d) => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : ''
+      const checkIn = isDaily ? parseThaiDate(editableBillFields.checkIn) : null
+      const checkOut = isDaily ? parseThaiDate(editableBillFields.checkOut) : null
+      // รายวันไม่มีช่องเดือน — ใช้เดือนของวันเช็คอิน
+      const stayMonth = checkIn ? toIso(checkIn).slice(0, 7) : ''
+      const month = (isDaily && stayMonth) || editableBillFields.month || getCurrentMonth()
+      if (matchedRoom && invoices.some(x => x.roomId === matchedRoom.id && x.month === month)) {
+        toast(`ห้อง ${editableBillFields.room} มีเอกสารของเดือนนี้อยู่แล้ว — ลบเอกสารเดิมในหน้าเอกสารก่อน`, true)
+        setSavingBill(false)
+        return
+      }
+      const rentItem = editableBillItems.find(i => i.isRent || i.desc.includes('ค่าเช่า'))
+      const bedItem = isDaily ? editableBillItems.find(i => i.desc.includes('เตียงเสริม')) : null
+      const discountItem = isDaily ? editableBillItems.find(i => i.desc.includes('ส่วนลด')) : null
       const total = editableBillItems.reduce((s, i) => s + i.amount, 0)
       const body = {
         roomId: matchedRoom?.id || '',
         roomNumber: editableBillFields.room,
         tenantName: editableBillFields.tenant,
-        month: (createBillRental === 'daily' && stayMonth) || editableBillFields.month || getCurrentMonth(),
-        rent: editableBillItems.find(i => i.isRent || i.desc.includes('ค่าเช่า'))?.amount || 0,
+        month,
+        rent: rentItem?.amount || 0,
+        ...(isDaily ? {
+          days: Number(rentItem?.qty) || 0,
+          moveInDate: toIso(checkIn),
+          moveOutDate: toIso(checkOut),
+          extraBed: Number(bedItem?.qty) || (bedItem ? 1 : 0),
+          extraBedCost: bedItem?.amount || 0,
+          discount: Math.abs(discountItem?.amount || 0),
+          tenantType: 'individual',
+        } : {}),
         elecUnits: 0,
         elecCost: editableBillItems.find(i => i.desc.includes('ค่าไฟฟ้า'))?.amount || 0,
         waterUnits: 0,
@@ -474,11 +494,15 @@ export default function Billing() {
         rateElec: settings.rateElec || 7,
         rateWater: settings.rateWater || 20,
       }
-      await fetch('/api/invoices', {
+      const res = await fetch('/api/invoices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || `HTTP ${res.status}`)
+      }
       await fetchAll()
       toast('บันทึกเอกสารเรียบร้อย')
       setCreateBillStep(null)

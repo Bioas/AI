@@ -5,7 +5,7 @@ import DatePickerField from './ui/datepicker'
 import { THAI_SHORT_MONTHS } from '../lib/constants'
 
 // fields.date เก็บเป็นข้อความไทย เช่น "20 ธ.ค. 2569" — แปลงไป-กลับกับ Date สำหรับ date picker
-function parseThaiDate(str) {
+export function parseThaiDate(str) {
   const m = /^(\d{1,2})\s+(\S+)\s+(\d{4})$/.exec((str || '').trim())
   if (!m) return null
   const mi = THAI_SHORT_MONTHS.indexOf(m[2])
