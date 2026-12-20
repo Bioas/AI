@@ -431,6 +431,16 @@ export default function Billing() {
       .filter(Boolean)
   }, [rooms, createBillRental])
 
+  // ค่าเช่าของแต่ละห้องตามที่ตั้งไว้ในข้อมูลห้องพัก (ราคา/คืน สำหรับห้องรายวัน)
+  const createBillRoomRents = useMemo(() => {
+    const map = {}
+    for (const r of rooms) {
+      const n = r.roomNumber || r.number
+      if (n) map[n] = Number(r.rentPrice ?? r.rent) || 0
+    }
+    return map
+  }, [rooms])
+
   const startCreateBill = (rental) => {
     setCreateBillRental(rental)
     setEditableBillItems(rental === 'daily'
@@ -619,6 +629,7 @@ export default function Billing() {
                 fields={editableBillFields}
                 items={editableBillItems}
                 roomOptions={createBillRoomOptions}
+                roomRents={createBillRoomRents}
                 onFieldChange={(key, value) => setEditableBillFields(prev => ({ ...prev, [key]: value }))}
                 onItemsChange={(newItems) => setEditableBillItems(newItems)}
               />
@@ -752,7 +763,7 @@ export default function Billing() {
                                     onClick={e => e.stopPropagation()}
                                     className="w-5 h-5 rounded border-neutral-300 text-lime-500 focus:ring-lime-400 shrink-0" />
                                   <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-lime-400 to-lime-500 text-neutral-900 text-xs font-bold shadow-sm shrink-0">{r.roomCode || inv.room}</span>
-                                  <span className="font-medium text-neutral-800 truncate">{inv.tenant}</span>
+                                  <span className="font-medium text-neutral-800 truncate" title={inv.tenant}>{inv.tenant}</span>
                                 </div>
                                 <div className="flex items-center gap-2 bg-neutral-50 rounded-lg px-3 py-2 border border-neutral-100/50">
                                   <span className="text-[10px] font-medium text-neutral-400 shrink-0">เลขที่เอกสาร</span>
@@ -812,7 +823,7 @@ export default function Billing() {
                               <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-lime-400 to-lime-500 text-neutral-900 text-xs font-bold shadow-sm">{r.roomCode || inv.room}</span>
                             </td>
                             <td className="hidden md:table-cell px-4 py-3.5">
-                              <span className="text-neutral-700 whitespace-nowrap">{inv.tenant}</span>
+                              <span className="block max-w-[200px] truncate text-neutral-700" title={inv.tenant}>{inv.tenant}</span>
                             </td>
                             <td className="hidden md:table-cell px-4 py-3.5">
                               <span className="font-mono text-[11px] text-neutral-500 bg-neutral-50 px-2 py-0.5 rounded border border-neutral-100">{docNumber}</span>

@@ -96,7 +96,7 @@ function FieldInput({ value, onChange, onBlur, onKeyDown, color }) {
   )
 }
 
-export default function EditableBillPreview({ type, isDaily, fields, items, roomOptions = [], onFieldChange, onItemsChange }) {
+export default function EditableBillPreview({ type, isDaily, fields, items, roomOptions = [], roomRents = {}, onFieldChange, onItemsChange }) {
   const { settings } = useApp()
   const [editingKey, setEditingKey] = useState(null)
   const [editVal, setEditVal] = useState('')
@@ -117,15 +117,22 @@ export default function EditableBillPreview({ type, isDaily, fields, items, room
   // เลือกห้อง: รายเดือน → ใส่ "ห้อง X" ในรายละเอียดค่าเช่า / รายวัน → ใช้เลขห้องเป็นชื่อรายการค่าเช่า (ไม่ทับที่ผู้ใช้พิมพ์เอง)
   const handleRoomChange = (n) => {
     const prev = fields.room
+    const rent = roomRents[n]
     onFieldChange('room', n)
     if (!onItemsChange || !items) return
     onItemsChange(items.map(it => {
       if (isDaily) {
-        return it.isRent && (!it.desc || it.desc === prev) ? { ...it, desc: n } : it
+        if (!it.isRent) return it
+        // ราคา/คืน อิงตามข้อมูลห้อง แล้วคำนวณยอดตามจำนวนคืนที่มี
+        const unitPrice = rent ?? it.unitPrice
+        return { ...it, desc: !it.desc || it.desc === prev ? n : it.desc, unitPrice, amount: (Number(it.qty) || 0) * (Number(unitPrice) || 0) }
       }
-      return (it.desc || '').includes('ค่าเช่า') && (!it.detail || /^ห้อง /.test(it.detail))
-        ? { ...it, detail: `ห้อง ${n}` }
-        : it
+      if (!(it.desc || '').includes('ค่าเช่า')) return it
+      return {
+        ...it,
+        detail: !it.detail || /^ห้อง /.test(it.detail) ? `ห้อง ${n}` : it.detail,
+        amount: rent ?? it.amount,
+      }
     }))
   }
 
@@ -338,11 +345,20 @@ export default function EditableBillPreview({ type, isDaily, fields, items, room
 
       {/* Items Table or Empty placeholder */}
       {items && items.length > 0 ? (
-        <table className="w-full mb-3">
+        <table className={`w-full mb-3 ${isDaily ? 'table-fixed' : ''}`}>
+          {isDaily && (
+            <colgroup>
+              <col style={{ width: 62 }} />
+              <col style={{ width: 150 }} />
+              <col />
+              <col style={{ width: 70 }} />
+              <col style={{ width: 20 }} />
+            </colgroup>
+          )}
           <thead>
             <tr className={`border-b-2 ${totalSeparatorCls}`}>
               <th className={`text-left pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>รายการ</th>
-              <th className={`text-left pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>รายละเอียด</th>
+              <th className={`text-left pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider whitespace-nowrap`}>รายละเอียด</th>
               {isDaily && <th className={`text-center pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>ราคา/หน่วย</th>}
               <th className={`text-right pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>จำนวนเงิน</th>
               <th className="w-6" />
@@ -357,7 +373,7 @@ export default function EditableBillPreview({ type, isDaily, fields, items, room
                 </td>
                 <td className="py-1.5 pr-2">
                   {isDaily && item.isRent ? (
-                    <div className="text-[12px] text-neutral-800 leading-snug">
+                    <div className="text-[12px] text-neutral-800 leading-snug whitespace-nowrap">
                       <div>เช็คอิน: {fields.checkIn || '—'}</div>
                       <div>เช็คเอาท์: {fields.checkOut || '—'}</div>
                     </div>
@@ -370,12 +386,12 @@ export default function EditableBillPreview({ type, isDaily, fields, items, room
                   <td className="py-1.5 pr-2">
                     <div className="flex items-center justify-center gap-0.5">
                       <input type="number" min="0" value={item.unitPrice ?? ''} onChange={e => updateItem(i, { unitPrice: numOrNull(e.target.value) })}
-                        placeholder="ราคา" className={`${cellInputCls} w-16 text-right`} />
+                        placeholder="ราคา" className={`${cellInputCls} w-14 text-right`} />
                       <span className="text-neutral-400">/</span>
                       <input type="number" min="0" value={item.qty ?? ''} onChange={e => updateItem(i, { qty: numOrNull(e.target.value) })}
-                        placeholder="0" className={`${cellInputCls} w-10 text-right`} />
+                        placeholder="0" className={`${cellInputCls} w-8 text-right`} />
                       <input value={item.unit || ''} onChange={e => updateItem(i, { unit: e.target.value })}
-                        placeholder="หน่วย" className={`${cellInputCls} w-12 text-[12px]`} />
+                        placeholder="หน่วย" className={`${cellInputCls} w-10 text-[12px]`} />
                     </div>
                   </td>
                 )}
