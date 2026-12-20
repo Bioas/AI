@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { THAI_MONTHS, THAI_SHORT_MONTHS } from '../../lib/constants'
 
@@ -23,7 +24,7 @@ function useIsMobile() {
   return mobile
 }
 
-export default function DatePickerField({ selected, onChange, showMonthPicker, placeholder, error, minDate, maxDate }) {
+export default function DatePickerField({ selected, onChange, showMonthPicker, placeholder, error, minDate, maxDate, plain }) {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState('day')
   const today = new Date()
@@ -111,10 +112,10 @@ export default function DatePickerField({ selected, onChange, showMonthPicker, p
   const rem = cells.length % 7
   if (rem) for (let i = 1; i <= 7 - rem; i++) cells.push({ d: i, other: true })
 
-  const clearable = selected && !showMonthPicker
+  const clearable = selected && !showMonthPicker && !plain
 
   const panel = (content) => (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={plain ? 'relative inline-block' : 'relative'}>
       <button type="button" onClick={() => {
         if (ref.current && !isMobile) {
           const rect = ref.current.getBoundingClientRect()
@@ -130,11 +131,13 @@ export default function DatePickerField({ selected, onChange, showMonthPicker, p
         setOpen(!open)
         setView(showMonthPicker ? 'month' : 'day')
       }}
-        className={`w-full h-10 px-3.5 flex items-center justify-between bg-white border rounded-xl text-sm transition-all duration-200 focus:outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-100 ${error ? 'border-rose-300' : 'border-neutral-200'} ${selected ? 'text-neutral-800' : 'text-neutral-400'}`}>
-        <span className="truncate">{fmt(selected) || placeholder}</span>
-        <svg className={`w-4 h-4 text-neutral-400 shrink-0 ml-2 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+        className={plain
+          ? `inline-flex items-center text-left cursor-pointer border-b border-dashed border-transparent hover:border-neutral-300 rounded px-1 -mx-1 transition-all ${selected ? '' : 'text-neutral-300 italic'}`
+          : `w-full h-10 px-3.5 flex items-center justify-between bg-white border rounded-xl text-sm transition-all duration-200 focus:outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-100 ${error ? 'border-rose-300' : 'border-neutral-200'} ${selected ? 'text-neutral-800' : 'text-neutral-400'}`}>
+        <span className={plain ? '' : 'truncate'}>{fmt(selected) || placeholder}</span>
+        {!plain && <svg className={`w-4 h-4 text-neutral-400 shrink-0 ml-2 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>}
       </button>
-      <AnimatePresence>{open && (isMobile ? (
+      {mounted && createPortal(<AnimatePresence>{open && (isMobile ? (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/20" onClick={(e) => { if (e.target === e.currentTarget) { setOpen(false); setView(showMonthPicker ? 'month' : 'day') } }}>
           <motion.div ref={panelRef}
             initial={{ opacity: 0, scale: 0.95 }}
@@ -160,7 +163,7 @@ export default function DatePickerField({ selected, onChange, showMonthPicker, p
             <div className="max-h-[70vh] overflow-y-auto">{content}</div>
           </motion.div>
         )
-      })())}</AnimatePresence>
+      })())}</AnimatePresence>, document.body)}
       {clearable && selected && !open && (
         <button type="button" onClick={() => { onChange(null) }}
           className="absolute right-8 top-1/2 -translate-y-1/2 w-4 h-4 flex items-center justify-center text-neutral-300 hover:text-neutral-500 transition-colors">

@@ -235,7 +235,8 @@ export default function RoomDetailMonthly() {
     if (!outer || !inner) return
     const update = () => {
       const cw = outer.clientWidth
-      const s = Math.min(1, cw / 640)
+      if (!cw) return
+      const s = cw / 640
       setPreviewScale(s)
       const pageH = 640 * 297 / 210
       setPreviewHeight(pageH * s)
@@ -1159,7 +1160,7 @@ export default function RoomDetailMonthly() {
 
       {showContractPreview && resident && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setShowContractPreview(false)}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-[660px] mx-4 overflow-hidden max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl mx-4 overflow-hidden max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
             <div className="p-4 border-b border-neutral-100 flex items-center justify-between shrink-0">
               <div>
                 <h3 className="text-sm font-semibold text-neutral-800"><svg className="text-lime-500 w-4 h-4 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg> ตัวอย่างสัญญาเช่า</h3>

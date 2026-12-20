@@ -66,7 +66,7 @@ export default function App() {
 
       <Suspense fallback={null}>
         {modal === 'invoice' && viewInv && (
-              <ModalOverlay open={true} onClose={closeModal} maxWidth="max-w-[550px]">
+              <ModalOverlay open={true} onClose={closeModal} maxWidth="max-w-3xl">
             <div className="p-6">
               <h3 className="text-base font-semibold text-neutral-800 mb-4"><svg className="text-lime-500 w-4 h-4 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> ใบแจ้งหนี้</h3>
               <PreviewWrapper>
@@ -81,7 +81,7 @@ export default function App() {
           </ModalOverlay>
         )}
         {modal === 'receipt' && viewInv && (
-              <ModalOverlay open={true} onClose={closeModal} maxWidth="max-w-[550px]">
+              <ModalOverlay open={true} onClose={closeModal} maxWidth="max-w-3xl">
             <div className="p-6">
               <h3 className="text-base font-semibold text-neutral-800 mb-4"> ใบเสร็จรับเงิน</h3>
               <PreviewWrapper>

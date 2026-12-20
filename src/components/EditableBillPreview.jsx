@@ -1,6 +1,76 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useApp } from '../context/AppContext'
-import { formatMonth } from '../lib/constants'
+import DatePickerField from './ui/datepicker'
+import { THAI_SHORT_MONTHS } from '../lib/constants'
+
+// fields.date เก็บเป็นข้อความไทย เช่น "20 ธ.ค. 2569" — แปลงไป-กลับกับ Date สำหรับ date picker
+function parseThaiDate(str) {
+  const m = /^(\d{1,2})\s+(\S+)\s+(\d{4})$/.exec((str || '').trim())
+  if (!m) return null
+  const mi = THAI_SHORT_MONTHS.indexOf(m[2])
+  if (mi < 1) return null
+  return new Date(Number(m[3]) - 543, mi - 1, Number(m[1]))
+}
+function formatThaiDate(d) {
+  return `${d.getDate()} ${THAI_SHORT_MONTHS[d.getMonth() + 1]} ${d.getFullYear() + 543}`
+}
+function parseYm(str) {
+  const m = /^(\d{4})-(\d{2})$/.exec(str || '')
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1) : null
+}
+
+// dropdown เลือกห้อง — แสดงเป็นข้อความธรรมดา คลิกแล้วเมนูลอยออกมานอกกรอบตัวอย่าง (portal) เพื่อไม่ถูกตัด/ย่อตามสเกล
+function RoomSelect({ value, options, onChange, color }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState({ top: 0, left: 0, minWidth: 0 })
+  const btnRef = useRef(null)
+  const panelRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e) => {
+      if (btnRef.current?.contains(e.target) || panelRef.current?.contains(e.target)) return
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+
+  const toggle = () => {
+    if (!open && btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect()
+      const panelH = Math.min(240, options.length * 36 + 8)
+      const flipUp = window.innerHeight - r.bottom < panelH + 8
+      setPos({ top: flipUp ? r.top - panelH - 4 : r.bottom + 4, left: Math.max(8, r.right - 160), minWidth: 160 })
+    }
+    setOpen(!open)
+  }
+
+  const selCls = color === 'amber' ? 'bg-amber-100 text-amber-800 font-semibold' : 'bg-emerald-100 text-emerald-800 font-semibold'
+  const hoverCls = color === 'amber' ? 'hover:bg-amber-50' : 'hover:bg-emerald-50'
+
+  return (
+    <>
+      <button ref={btnRef} type="button" onClick={toggle}
+        className={`cursor-pointer border-b border-dashed border-transparent hover:border-neutral-300 rounded px-1 -mx-1 transition-all ${value ? '' : 'text-neutral-300 italic font-normal'}`}>
+        {value || 'คลิกเพื่อเลือกห้อง'}
+      </button>
+      {open && createPortal(
+        <div ref={panelRef} className="fixed z-[9999] bg-white border border-neutral-200 rounded-xl shadow-lg overflow-y-auto p-1"
+          style={{ top: pos.top, left: pos.left, minWidth: pos.minWidth, maxHeight: 240 }}>
+          {options.length === 0 ? (
+            <div className="px-3 py-2 text-xs text-neutral-400">ไม่มีห้องในประเภทนี้</div>
+          ) : options.map(n => (
+            <button key={n} type="button" onClick={() => { onChange(n); setOpen(false) }}
+              className={`w-full text-left px-3 h-9 rounded-lg text-sm transition-colors ${n === value ? selCls : `text-neutral-700 ${hoverCls}`}`}>
+              ห้อง {n}
+            </button>
+          ))}
+        </div>, document.body)}
+    </>
+  )
+}
 
 function FieldInput({ value, onChange, onBlur, onKeyDown, color }) {
   const ref = useRef(null)
@@ -26,7 +96,7 @@ function FieldInput({ value, onChange, onBlur, onKeyDown, color }) {
   )
 }
 
-export default function EditableBillPreview({ type, isDaily, fields, items, onFieldChange, onItemsChange }) {
+export default function EditableBillPreview({ type, isDaily, fields, items, roomOptions = [], onFieldChange, onItemsChange }) {
   const { settings } = useApp()
   const [editingKey, setEditingKey] = useState(null)
   const [editVal, setEditVal] = useState('')
@@ -36,6 +106,55 @@ export default function EditableBillPreview({ type, isDaily, fields, items, onFi
   const title = isInvoice ? 'ใบแจ้งหนี้' : 'ใบเสร็จรับเงิน'
 
   const itemTotal = useMemo(() => (items || []).reduce((s, i) => s + i.amount, 0), [items])
+
+  const cellInputCls = `px-1.5 py-1 border-b border-dashed outline-none text-[13px] text-neutral-800 bg-transparent rounded-sm ${
+    isInvoice ? 'border-amber-200 focus:border-amber-500 focus:bg-amber-50/40' : 'border-emerald-200 focus:border-emerald-500 focus:bg-emerald-50/40'
+  }`
+  const datePicker = (
+    <DatePickerField plain selected={parseThaiDate(fields.date)} placeholder="คลิกเพื่อเลือกวันที่"
+      onChange={d => onFieldChange('date', d ? formatThaiDate(d) : '')} />
+  )
+  // เลือกห้อง: รายเดือน → ใส่ "ห้อง X" ในรายละเอียดค่าเช่า / รายวัน → ใช้เลขห้องเป็นชื่อรายการค่าเช่า (ไม่ทับที่ผู้ใช้พิมพ์เอง)
+  const handleRoomChange = (n) => {
+    const prev = fields.room
+    onFieldChange('room', n)
+    if (!onItemsChange || !items) return
+    onItemsChange(items.map(it => {
+      if (isDaily) {
+        return it.isRent && (!it.desc || it.desc === prev) ? { ...it, desc: n } : it
+      }
+      return (it.desc || '').includes('ค่าเช่า') && (!it.detail || /^ห้อง /.test(it.detail))
+        ? { ...it, detail: `ห้อง ${n}` }
+        : it
+    }))
+  }
+
+  // รายวัน: เปลี่ยนวันเช็คอิน/เช็คเอาท์ → คำนวณจำนวนคืนและยอดค่าเช่าใหม่
+  const handleStayChange = (key, d) => {
+    const str = d ? formatThaiDate(d) : ''
+    onFieldChange(key, str)
+    const inD = parseThaiDate(key === 'checkIn' ? str : fields.checkIn)
+    const outD = parseThaiDate(key === 'checkOut' ? str : fields.checkOut)
+    if (!inD || !outD || !items) return
+    const nights = Math.max(0, Math.round((outD - inD) / 86400000))
+    onItemsChange(items.map(it => it.isRent
+      ? { ...it, qty: nights, amount: nights * (Number(it.unitPrice) || 0) }
+      : it))
+  }
+  const numOrNull = (v) => (v === '' ? null : Number(v))
+
+  // แก้ไขรายการ — โหมดรายวันคำนวณจำนวนเงิน = จำนวน × ราคา/หน่วย อัตโนมัติ
+  const updateItem = (idx, patch) => {
+    const next = items.map((it, i) => {
+      if (i !== idx) return it
+      const merged = { ...it, ...patch }
+      if (isDaily && ('qty' in patch || 'unitPrice' in patch)) {
+        merged.amount = (Number(merged.qty) || 0) * (Number(merged.unitPrice) || 0)
+      }
+      return merged
+    })
+    onItemsChange(next)
+  }
 
   const handleStartEdit = (key, val) => {
     setEditingKey(key)
@@ -158,7 +277,7 @@ export default function EditableBillPreview({ type, isDaily, fields, items, onFi
             {renderField('เลขที่เอกสาร', 'docNumber', fields.docNumber)}
           </div>
           <div className="text-[10px] text-neutral-800 mt-0.5">
-            {renderField('วันที่', 'date', fields.date)}
+            {datePicker}
           </div>
         </div>
       </div>
@@ -177,103 +296,116 @@ export default function EditableBillPreview({ type, isDaily, fields, items, onFi
           <div className="text-right">
             <span className={infoLabelCls}>ห้อง</span>
             <span className="font-medium text-neutral-800 ml-2">
-              {renderField('ห้อง', 'room', fields.room, false)}
+              <RoomSelect value={fields.room} options={roomOptions} color={c} onChange={handleRoomChange} />
             </span>
           </div>
+          {isDaily ? (
+            <>
+              <div className="flex items-center">
+                <span className={`${infoLabelCls} shrink-0`}>เช็คอิน</span>
+                <span className="font-medium text-neutral-800 ml-2">
+                  <DatePickerField plain selected={parseThaiDate(fields.checkIn)} placeholder="คลิกเพื่อเลือกวันเช็คอิน"
+                    onChange={d => handleStayChange('checkIn', d)} />
+                </span>
+              </div>
+              <div className="text-right">
+                <span className={infoLabelCls}>เช็คเอาท์</span>
+                <span className="font-medium text-neutral-800 ml-2">
+                  <DatePickerField plain selected={parseThaiDate(fields.checkOut)} placeholder="คลิกเพื่อเลือกวันเช็คเอาท์"
+                    onChange={d => handleStayChange('checkOut', d)} />
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
           <div className="flex items-center">
             <span className={`${infoLabelCls} shrink-0`}>เดือน</span>
             <span className="font-medium text-neutral-800 ml-2">
-              {renderField('เดือน', 'month', fields.month ? formatMonth(fields.month) : '', false)}
+              <span>
+                <DatePickerField plain selected={parseYm(fields.month)} placeholder="เลือกเดือน" showMonthPicker
+                  onChange={d => d && onFieldChange('month', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)} />
+              </span>
             </span>
           </div>
           <div className="text-right">
             <span className={infoLabelCls}>วันที่</span>
-            <span className="font-medium text-neutral-800 ml-2">{fields.date || '—'}</span>
+            <span className="font-medium text-neutral-800 ml-2">{datePicker}</span>
           </div>
+            </>
+          )}
         </div>
       </div>
 
       {/* Items Table or Empty placeholder */}
       {items && items.length > 0 ? (
-        <table className="w-full mb-6">
+        <table className="w-full mb-3">
           <thead>
             <tr className={`border-b-2 ${totalSeparatorCls}`}>
               <th className={`text-left pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>รายการ</th>
               <th className={`text-left pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>รายละเอียด</th>
-              {isDaily && <th className={`text-right pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>ราคา/หน่วย</th>}
+              {isDaily && <th className={`text-center pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>ราคา/หน่วย</th>}
               <th className={`text-right pb-2 font-semibold text-[12px] ${totalTextCls} uppercase tracking-wider`}>จำนวนเงิน</th>
+              <th className="w-6" />
             </tr>
           </thead>
           <tbody>
-            {items.map((item, i) => {
-              const amtKey = `item-${i}-amount`
-              const editingAmt = editingKey === amtKey
-              return (
+            {items.map((item, i) => (
               <tr key={i} className={`border-b ${isInvoice ? 'border-amber-50' : 'border-emerald-50'}`}>
-                <td className="py-2 pr-2 text-neutral-800">{item.desc}</td>
-                <td className="py-2 pr-2 text-[12px] text-neutral-400">{item.detail}</td>
-                {isDaily && (
-                  <td className="py-2 pr-3 text-right text-[12px] text-neutral-500">
-                    {item.unitPrice != null ? `${item.unitPrice.toLocaleString()}${item.unit ? `/${item.unit}` : ''}` : '—'}
-                  </td>
-                )}
-                <td className="py-2 text-right font-medium text-neutral-800">
-                  {editingAmt ? (
-                    <input
-                      value={editVal}
-                      onChange={e => setEditVal(e.target.value)}
-                      onBlur={() => {
-                        if (editingKey && onItemsChange) {
-                          const idx = parseInt(editingKey.replace('item-', '').replace('-amount', ''))
-                          const newItems = [...items]
-                          newItems[idx] = { ...newItems[idx], amount: Number(editVal) || 0 }
-                          onItemsChange(newItems)
-                        }
-                        setEditingKey(null)
-                        setEditVal('')
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          e.target.blur()
-                        }
-                        if (e.key === 'Escape') {
-                          setEditingKey(null)
-                        }
-                      }}
-                      className={`w-20 px-1.5 py-0.5 border-b-2 outline-none text-sm font-medium text-neutral-800 text-right rounded-sm ${
-                        isInvoice ? 'border-amber-400 bg-amber-50/40' : 'border-emerald-400 bg-emerald-50/40'
-                      }`}
-                      autoFocus
-                    />
+                <td className="py-1.5 pr-2">
+                  <input value={item.desc || ''} onChange={e => updateItem(i, { desc: e.target.value })}
+                    placeholder={isDaily && item.isRent ? 'เลขห้อง' : 'ชื่อรายการ'} className={`${cellInputCls} w-full`} />
+                </td>
+                <td className="py-1.5 pr-2">
+                  {isDaily && item.isRent ? (
+                    <div className="text-[12px] text-neutral-800 leading-snug">
+                      <div>เช็คอิน: {fields.checkIn || '—'}</div>
+                      <div>เช็คเอาท์: {fields.checkOut || '—'}</div>
+                    </div>
                   ) : (
-                    <span
-                      onClick={() => { setEditingKey(amtKey); setEditVal(String(item.amount)) }}
-                      className={`cursor-pointer border-b border-dashed border-transparent rounded px-1 -mx-1 transition-all ${
-                        isInvoice ? 'hover:border-amber-300 hover:bg-amber-50/30' : 'hover:border-emerald-300 hover:bg-emerald-50/30'
-                      }`}
-                      title="คลิกแก้ไขจำนวนเงิน"
-                    >
-                      {item.amount.toLocaleString()}
-                    </span>
+                    <input value={item.detail || ''} onChange={e => updateItem(i, { detail: e.target.value })}
+                      placeholder="รายละเอียด" className={`${cellInputCls} w-full text-[12px]`} />
                   )}
                 </td>
+                {isDaily && (
+                  <td className="py-1.5 pr-2">
+                    <div className="flex items-center justify-center gap-0.5">
+                      <input type="number" min="0" value={item.unitPrice ?? ''} onChange={e => updateItem(i, { unitPrice: numOrNull(e.target.value) })}
+                        placeholder="ราคา" className={`${cellInputCls} w-16 text-right`} />
+                      <span className="text-neutral-400">/</span>
+                      <input type="number" min="0" value={item.qty ?? ''} onChange={e => updateItem(i, { qty: numOrNull(e.target.value) })}
+                        placeholder="0" className={`${cellInputCls} w-10 text-right`} />
+                      <input value={item.unit || ''} onChange={e => updateItem(i, { unit: e.target.value })}
+                        placeholder="หน่วย" className={`${cellInputCls} w-12 text-[12px]`} />
+                    </div>
+                  </td>
+                )}
+                <td className="py-1.5 text-right">
+                  {isDaily ? (
+                    <span className="font-medium text-neutral-800 inline-block min-w-[70px] pr-1">{(item.amount || 0).toLocaleString()}</span>
+                  ) : (
+                    <input type="number" min="0" value={item.amount || ''} onChange={e => updateItem(i, { amount: Number(e.target.value) || 0 })}
+                      placeholder="0" className={`${cellInputCls} w-24 text-right font-medium`} />
+                  )}
+                </td>
+                <td className="py-1.5 pl-1 text-center">
+                  <button type="button" onClick={() => onItemsChange(items.filter((_, idx) => idx !== i))}
+                    className="text-neutral-300 hover:text-red-500 transition-colors" title="ลบรายการ">×</button>
+                </td>
               </tr>
-            )})}
+            ))}
           </tbody>
         </table>
       ) : (
-        <div className={`text-center py-12 border-2 border-dashed ${dashedBoxCls} rounded-xl`}>
-          <svg className={`w-12 h-12 mx-auto mb-3 ${iconCls}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/>
-            <line x1="16" y1="17" x2="8" y2="17"/>
-          </svg>
-          <p className={`text-sm ${emptyTextCls} font-medium`}>กรุณากรอกข้อมูลหลักก่อน</p>
-          <p className={`text-[11px] ${emptySubCls} mt-1`}>รายการค่าใช้จ่ายจะถูกเพิ่มในภายหลัง</p>
+        <div className={`text-center py-8 border-2 border-dashed ${dashedBoxCls} rounded-xl mb-3`}>
+          <p className={`text-sm ${emptyTextCls} font-medium`}>ยังไม่มีรายการ</p>
         </div>
       )}
+      <button type="button" onClick={() => onItemsChange([...(items || []), isDaily ? { desc: '', detail: '', qty: null, unit: '', unitPrice: null, amount: 0 } : { desc: '', detail: '', amount: 0 }])}
+        className={`mb-6 text-[12px] font-medium px-3 py-1 rounded-lg border border-dashed transition-colors ${
+          isInvoice ? 'text-amber-600 border-amber-300 hover:bg-amber-50' : 'text-emerald-600 border-emerald-300 hover:bg-emerald-50'
+        }`}>
+        + เพิ่มรายการ
+      </button>
 
       {/* Total */}
       <div className={`flex justify-end pb-2 mb-2 border-b ${totalSeparatorCls}`}>

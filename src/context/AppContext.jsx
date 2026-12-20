@@ -39,6 +39,9 @@ export function AppProvider({ children }) {
       { id: '102', roomNumber: '102', roomType: 'ไม่มีทีวี', prevElecMeter: 2000, prevWaterMeter: 800, rentPrice: 3000, status: 'มีผู้เช่า', tenantName: 'สมหญิง รักดี' },
       { id: '103', roomNumber: '103', roomType: 'มีทีวี', prevElecMeter: 1500, prevWaterMeter: 600, rentPrice: 3500, status: 'ว่าง' },
       { id: '201', roomNumber: '201', roomType: 'ไม่มีทีวี', prevElecMeter: 500, prevWaterMeter: 200, rentPrice: 2500, status: 'มีผู้เช่า', tenantName: 'มานะ ขยัน' },
+      { id: 'd1', roomNumber: 'D1', roomCode: 'D1', roomType: 'มีทีวี', rentalType: 'daily', prevElecMeter: 0, prevWaterMeter: 0, rentPrice: 550, status: 'ว่าง' },
+      { id: 'd2', roomNumber: 'D2', roomCode: 'D2', roomType: 'มีทีวี', rentalType: 'daily', prevElecMeter: 0, prevWaterMeter: 0, rentPrice: 550, status: 'ว่าง' },
+      { id: 'd3', roomNumber: 'D3', roomCode: 'D3', roomType: 'ไม่มีทีวี', rentalType: 'daily', prevElecMeter: 0, prevWaterMeter: 0, rentPrice: 450, status: 'ว่าง' },
     ]
     const residents = [
       { id: 'r1', name: 'สมชาย ใจดี', idCard: '1234567890123', phone: '0812345678', roomId: '101', moveInDate: '2025-01-01', moveOutDate: '2026-12-31', deposit: 3500 },
