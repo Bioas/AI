@@ -36,7 +36,7 @@ export default function BillEditModal({ inv, isDaily, type, onClose }) {
         ...billFieldsFromItems(items, isDaily),
         ...(inv.tenantType === 'company' ? { companyName: fields.tenant } : { tenantName: fields.tenant }),
         ...(fields.date !== initial.date ? { docDate: fields.date } : {}),
-        ...(fields.docNumber !== initial.docNumber ? { docNo: fields.docNumber } : {}),
+        ...(fields.docNumber !== initial.docNumber ? { [type === 'receipt' ? 'receiptNo' : 'docNo']: fields.docNumber } : {}),
         ...(fields.checkIn !== initial.checkIn ? { moveInDate: toIso(fields.checkIn) } : {}),
         ...(fields.checkOut !== initial.checkOut ? { moveOutDate: toIso(fields.checkOut) } : {}),
       })

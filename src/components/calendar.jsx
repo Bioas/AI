@@ -16,7 +16,7 @@ const BOOKING_COLORS = ['#dcfce7', '#e0f2fe', '#fef3c7', '#ffe4e6', '#f3e8ff', '
 
 export default function Calendar() {
   const navigate = useNavigate()
-  const { rooms, residents, toast, fetchRooms, fetchResidents, calcInv, saveInvoice, setViewInv, setModal } = useApp()
+  const { rooms, residents, toast, fetchRooms, fetchResidents, calcInv, saveInvoice, setViewInv, setModal, fetchAll } = useApp()
   const today = new Date()
   const [viewDate, setViewDate] = useState(new Date())
   const [showAdd, setShowAdd] = useState(false)
@@ -25,6 +25,8 @@ export default function Calendar() {
   const [detailResidentId, setDetailResidentId] = useState(null)
   const [formRoom, setFormRoom] = useState('')
   const [formName, setFormName] = useState('')
+  const [guestMode, setGuestMode] = useState('')
+  const [formGuestId, setFormGuestId] = useState('')
   const [formCheckIn, setFormCheckIn] = useState('')
   const [formCheckOut, setFormCheckOut] = useState('')
   const [formExtraBed, setFormExtraBed] = useState(0)
@@ -230,12 +232,41 @@ export default function Calendar() {
     })
   }, [weeks, dailyResidents, dailyRooms, roomLabel, viewMode])
 
+  // ผู้พักที่เคยบันทึกไว้ — คนเดียวกันมีได้หลายการจอง จึงแสดงเฉพาะรายการล่าสุด
+  const guestOptions = useMemo(() => {
+    const latest = new Map()
+    for (const r of residents) latest.set(`${(r.name || '').trim()}|${r.phone || ''}`, r)
+    return [...latest.values()]
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th'))
+      .map(r => ({ value: r.id, label: [r.name, r.phone, r.roomNumber && `ห้อง ${r.roomNumber}`].filter(Boolean).join(' · ') }))
+  }, [residents])
+
+  const chooseGuestMode = (mode) => {
+    if (mode === guestMode) return
+    setGuestMode(mode)
+    setFormGuestId('')
+    setFormName('')
+    setFormPhone('')
+    setFormTenantType('individual')
+  }
+
+  const chooseGuest = (id) => {
+    const guest = residents.find(r => r.id === id)
+    if (!guest) return
+    setFormGuestId(id)
+    setFormName(guest.name || '')
+    setFormPhone(guest.phone || '')
+    setFormTenantType(guest.tenantType || 'individual')
+  }
+
   const openAdd = useCallback((dateStr, roomId) => {
     const d = dateStr ? new Date(dateStr) : new Date()
     const next = new Date(d)
     next.setDate(d.getDate() + 1)
     setFormCheckIn(d.toLocaleDateString('en-CA'))
     setFormCheckOut(next.toLocaleDateString('en-CA'))
+    setGuestMode('')
+    setFormGuestId('')
     setFormName('')
     setFormRoom(roomId || (dailyRooms.length > 0 ? dailyRooms[0].id : ''))
     setFormExtraBed(0)
@@ -262,18 +293,28 @@ export default function Calendar() {
     if (!room || !guest?.moveInDate) { toast('ไม่พบข้อมูลการจอง', true); return }
     const checkIn = guest.moveInDate.slice(0, 10)
     const inv = calcInv(room, checkIn.slice(0, 7), guest)
-    const prefix = type === 'receipt' ? 'REC' : 'INV'
-    const docNumber = inv.docNo
-      ? inv.docNo.replace(/^(INV|REC)-/, `${prefix}-`)
-      : `${prefix}-${room.roomCode || roomLabel(room)}-${checkIn.replace(/-/g, '')}`
+    const invoiceNo = inv.docNo || `INV-${room.roomCode || roomLabel(room)}-${checkIn.replace(/-/g, '')}`
+    const isReceipt = type === 'receipt'
+    let receiptNo = inv.receiptNo
     setShowDetail(false)
     // บันทึกลงหน้าเอกสารครั้งแรกที่ออกบิล เพื่อให้กลับมาแก้ไขได้
-    if (!inv._saved) await saveInvoice(room, { ...inv, docNo: docNumber.replace(/^REC-/, 'INV-') }, false)
-    setViewInv({ ...inv, docNumber, _isDaily: true, residentId: guest.id, _booking: { roomId: room.id, checkIn } })
+    try {
+      if (!inv._saved) {
+        const result = await saveInvoice(room, { ...inv, docNo: invoiceNo, receiptRequested: isReceipt }, false)
+        receiptNo = result?.receiptNo
+      } else if (isReceipt && !receiptNo) {
+        const result = await api('/api/invoices', 'PUT', { id: inv._id, receiptRequested: true })
+        receiptNo = result.receiptNo
+        await fetchAll()
+      }
+    } catch (e) { toast(`ออกเลขใบเสร็จไม่สำเร็จ: ${e.message}`, true) }
+    const docNumber = isReceipt ? receiptNo || 'BPR-—' : invoiceNo
+    setViewInv({ ...inv, receiptNo, docNumber, _isDaily: true, residentId: guest.id, _booking: { roomId: room.id, checkIn } })
     setModal(type)
   }
 
   const handleSave = async () => {
+    if (guestMode === 'existing' && !formGuestId) { toast('กรุณาเลือกผู้พัก', true); return }
     if (!formName.trim()) { toast('กรุณากรอกชื่อผู้เข้าพัก', true); return }
     if (!formCheckIn) { toast('กรุณาเลือกวันเช็คอิน', true); return }
     if (!formCheckOut) { toast('กรุณาเลือกวันเช็คเอาท์', true); return }
@@ -282,11 +323,16 @@ export default function Calendar() {
     setSaving(true)
     try {
       const room = dailyRooms.find(r => r.id === formRoom)
+      // จองให้ผู้พักเดิม: คัดลอกข้อมูลส่วนตัวมาเป็นการจองใหม่ ประวัติการเข้าพักเดิมยังอยู่
+      const source = (guestMode === 'existing' && residents.find(r => r.id === formGuestId)) || {}
       const res = await api('/api/residents', 'POST', {
-        name: formName.trim(), idCard: '', phone: formPhone.trim(), email: '',
+        name: formName.trim(), idCard: source.idCard || '', phone: formPhone.trim(), email: source.email || '',
         roomId: formRoom, moveInDate: formCheckIn, moveOutDate: formCheckOut,
-        deposit: formDeposit, licensePlate: '', emergencyContact: '', emergencyPhone: '',
-        lineUserId: '', rentalType: 'daily', tenantType: formTenantType,
+        deposit: formDeposit, licensePlate: source.licensePlate || '',
+        emergencyContact: source.emergencyContact || '', emergencyPhone: source.emergencyPhone || '',
+        companyName: source.companyName || '', companyAddress: source.companyAddress || '', companyTaxId: source.companyTaxId || '',
+        // LINE ของผู้พักรายเดือนยังต้องผูกกับสัญญาเดิม
+        lineUserId: source.rentalType === 'daily' ? source.lineUserId || '' : '', rentalType: 'daily', tenantType: formTenantType,
         extraBed: formExtraBed, discount: formDiscount,
         note: formNote,
       })
@@ -653,16 +699,61 @@ export default function Calendar() {
       )}
 
       {/* Add Booking Modal */}
-      <Modal open={showAdd} onClose={() => setShowAdd(false)}>
+      <Modal open={showAdd} onClose={() => setShowAdd(false)} {...(guestMode ? {} : { maxWidth: 'max-w-2xl' })}>
         <div className="p-4 sm:p-6">
           <div className="flex items-center gap-3 mb-5 pb-4 border-b border-neutral-100">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-lime-400 to-lime-500 flex items-center justify-center text-neutral-900 text-sm sm:text-base shadow-sm shrink-0"><svg className="w-4 h-4 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-semibold text-neutral-800">เพิ่มการจอง</h3>
-              <p className="text-xs text-neutral-400">บันทึกการจองห้องพักรายวัน</p>
+              <p className="text-xs text-neutral-400">
+                {!guestMode ? 'เลือกประเภทผู้พักที่ต้องการจอง' : guestMode === 'existing' ? 'ผู้พักที่มีอยู่แล้ว' : 'ผู้พักใหม่'}
+              </p>
             </div>
           </div>
+          {!guestMode ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {[
+                  { mode: 'new', title: 'ผู้พักใหม่', sub: 'New guest', desc: 'กรอกชื่อ • เบอร์โทร • ประเภทผู้พัก',
+                    card: 'border-lime-300 bg-lime-50/30 hover:bg-lime-50/60', icon: 'from-lime-400 to-lime-500',
+                    path: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></> },
+                  { mode: 'existing', title: 'ผู้พักที่มีอยู่แล้ว', sub: 'Existing guest', desc: 'ค้นหาจากชื่อ • เบอร์โทร • ห้อง',
+                    card: 'border-emerald-300 bg-emerald-50/30 hover:bg-emerald-50/60', icon: 'from-emerald-400 to-emerald-500',
+                    path: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></> },
+                ].map(o => (
+                  <button key={o.mode} type="button" onClick={() => chooseGuestMode(o.mode)}
+                    className={`flex flex-col items-center gap-4 p-6 sm:p-8 rounded-2xl border-2 border-dashed transition-all group ${o.card}`}>
+                    <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br flex items-center justify-center text-white group-hover:scale-110 transition-transform shadow-sm ${o.icon}`}>
+                      <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">{o.path}</svg>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-lg font-bold text-neutral-800">{o.title}</div>
+                      <div className="text-sm text-neutral-500 mt-1">{o.sub}</div>
+                      <div className="text-xs text-neutral-400 mt-2">{o.desc}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="flex justify-end mt-6 pt-4 border-t border-neutral-100">
+                <button onClick={() => setShowAdd(false)}
+                  className="h-9 px-4 rounded-xl text-sm font-medium text-neutral-500 hover:bg-neutral-100 transition-colors">ยกเลิก</button>
+              </div>
+            </>
+          ) : (
+            <>
           <div className="space-y-3 sm:space-y-4">
+            {guestMode === 'existing' && (
+              <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-3 sm:p-4 shadow-sm shadow-emerald-100">
+                <div className="flex items-center gap-2.5 mb-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-emerald-500 flex items-center justify-center text-white shrink-0">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  </div>
+                  <span className="text-sm font-bold text-emerald-800">เลือกผู้พัก</span>
+                </div>
+                <Select value={formGuestId} onChange={chooseGuest} options={guestOptions} searchable placeholder="ค้นหาชื่อ เบอร์โทร หรือห้อง"
+                  className="[&>button]:h-12 [&>button]:border-2 [&>button]:border-emerald-400 [&>button]:font-semibold" />
+              </div>
+            )}
             <div>
               <label className="block text-xs font-medium text-neutral-600 mb-1">ห้อง</label>
               <Select value={formRoom} onChange={setFormRoom}
@@ -737,12 +828,16 @@ export default function Calendar() {
             </div>
           </div>
           <div className="flex gap-3 justify-end mt-5 pt-4 border-t border-neutral-100">
+            <button onClick={() => setGuestMode('')} disabled={saving}
+              className="h-9 sm:h-10 px-4 rounded-xl text-sm font-medium text-neutral-500 hover:bg-neutral-100 transition-colors mr-auto">← ย้อนกลับ</button>
             <button onClick={() => setShowAdd(false)} disabled={saving}
               className="h-9 sm:h-10 px-4 sm:px-5 rounded-xl text-sm font-medium text-neutral-500 hover:bg-neutral-100 transition-colors">ยกเลิก</button>
             <button onClick={handleSave} disabled={saving}
               className="h-9 sm:h-10 px-4 sm:px-5 rounded-xl text-sm font-semibold text-white bg-lime-500 hover:bg-lime-600 transition-all shadow-sm disabled:opacity-50">
               {saving ? 'กำลังบันทึก...' : 'บันทึก'}</button>
           </div>
+            </>
+          )}
         </div>
       </Modal>
 

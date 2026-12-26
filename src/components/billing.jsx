@@ -227,9 +227,9 @@ export default function Billing() {
         runningNum = unsavedPos[item.room.id] || (allEntries.length + 1)
       }
       // เลขที่ที่ผู้ใช้แก้เองมาก่อน โดยสลับคำนำหน้าตามประเภทเอกสาร
-      const docNumber = item.inv.docNo
-        ? item.inv.docNo.replace(/^(INV|REC)-/, activeTab === 'receipt' ? 'REC-' : 'INV-')
-        : formatDocNumber(item.inv, item.room, activeTab, runningNum)
+      const docNumber = activeTab === 'receipt'
+        ? item.inv.receiptNo || 'BPR-—'
+        : item.inv.docNo || formatDocNumber(item.inv, item.room, activeTab, runningNum)
       return { room: item.room, inv: item.inv, docNumber }
     })
   }, [displayRooms, allEntries, period, calcInv, activeTab])
@@ -320,9 +320,11 @@ export default function Billing() {
       if (!ri) continue
       const { inv, docNumber } = ri
 
+      let savedReceiptNo = inv.receiptNo
       if (!inv._saved || activeTab === 'receipt') {
         try {
-          await saveInvoice(room, inv, activeTab === 'receipt')
+          const result = await saveInvoice(room, inv, activeTab === 'receipt')
+          if (result?.receiptNo) savedReceiptNo = result.receiptNo
         } catch (e) {
           toast(`บันทึกห้อง ${inv.room} ไม่สำเร็จ: ${e.message}`, true)
           failCount++
@@ -336,7 +338,9 @@ export default function Billing() {
         continue
       }
 
-      const invToSend = { ...inv, docNumber }
+      const invToSend = activeTab === 'receipt'
+        ? { ...inv, receiptNo: savedReceiptNo, docNumber: savedReceiptNo || docNumber }
+        : { ...inv, docNumber }
       setSendingInv(invToSend)
 
       try {
@@ -482,7 +486,7 @@ export default function Billing() {
         ...billFieldsFromItems(editableBillItems, createBillRental === 'daily'),
         ...(inv.tenantType === 'company' ? { companyName: fields.tenant } : { tenantName: fields.tenant }),
         ...(fields.date !== initial.date ? { docDate: fields.date } : {}),
-        ...(fields.docNumber !== initial.docNumber ? { docNo: fields.docNumber } : {}),
+        ...(fields.docNumber !== initial.docNumber ? { [createBillType === 'receipt' ? 'receiptNo' : 'docNo']: fields.docNumber } : {}),
         ...(fields.checkIn !== initial.checkIn ? { moveInDate: toIso(fields.checkIn) } : {}),
         ...(fields.checkOut !== initial.checkOut ? { moveOutDate: toIso(fields.checkOut) } : {}),
       }
@@ -568,7 +572,7 @@ export default function Billing() {
         waterUnits: 0,
         ...billFieldsFromItems(editableBillItems, isDaily),
         docDate: editableBillFields.date,
-        docNo: editableBillFields.docNumber,
+        ...(editableBillFields.docNumber ? { [createBillType === 'receipt' ? 'receiptNo' : 'docNo']: editableBillFields.docNumber } : {}),
         paid: createBillType === 'receipt',
         rateElec: settings.rateElec || 7,
         rateWater: settings.rateWater || 20,

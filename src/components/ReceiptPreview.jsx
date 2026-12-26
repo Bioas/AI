@@ -23,7 +23,7 @@ export default function ReceiptPreview({ inv }) {
   const m = now.toLocaleDateString('th-TH', { month: 'short' })
   const d = now.getDate()
   const receiptDate = inv.docDate || `${d} ${m} ${y}`
-  const receiptNo = inv.docNumber ? inv.docNumber.replace('INV-', 'REC-') : `REC-${inv.room}-${inv.month?.replace('-', '') || ''}`
+  const receiptNo = inv.receiptNo || (inv.docNumber?.startsWith('BPR') ? inv.docNumber : 'BPR-—')
 
   const bahtText = numberToBahtText(total)
 

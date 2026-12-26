@@ -132,7 +132,7 @@ export function AppProvider({ children }) {
           commonFee: saved.commonFee || 0,
           internetFee: saved.internetFee || 0,
           residentId: saved.residentId || '',
-          items: saved.items, docDate: saved.docDate || '', docNo: saved.docNo || '',
+          items: saved.items, docDate: saved.docDate || '', docNo: saved.docNo || '', receiptNo: saved.receiptNo || '',
           _saved: true, _id: saved.id,
         }
       }
@@ -221,6 +221,7 @@ export function AppProvider({ children }) {
         ...(inv.items ? { items: inv.items } : {}),
         ...(inv.residentId ? { residentId: inv.residentId } : {}),
         ...(inv.docNo ? { docNo: inv.docNo } : {}),
+        ...(inv.receiptRequested ? { receiptRequested: true } : {}),
         moveInDate: inv.moveInDate || resident?.moveInDate || '',
         moveOutDate: inv.moveOutDate || resident?.moveOutDate || '',
         tenantType: inv.tenantType || resident?.tenantType || 'individual',
@@ -228,9 +229,10 @@ export function AppProvider({ children }) {
         companyAddress: inv.companyAddress || resident?.companyAddress || '',
         companyTaxId: inv.companyTaxId || resident?.companyTaxId || '',
       }
-      await api('/api/invoices', 'POST', data)
+      const result = await api('/api/invoices', 'POST', data)
       await fetchAll()
       toast('บันทึกเอกสารเรียบร้อย')
+      return result
     } catch (e) {
       toast(`บันทึกไม่สำเร็จ: ${e.message}`, true)
     }
@@ -580,7 +582,7 @@ export function AppProvider({ children }) {
           signature: settings.signature || null,
           stamp: settings.stamp || null,
           taxId: settings.taxId || null,
-          docNumber: inv.docNumber || null,
+          docNumber: (type === 'receipt' ? inv.receiptNo : null) || inv.docNumber || null,
           docDate: inv.docDate || null,
         }),
       })

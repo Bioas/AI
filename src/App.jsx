@@ -47,7 +47,7 @@ export default function App() {
     ...savedDoc,
     room: savedDoc.roomNumber,
     tenant: savedDoc.tenantName,
-    docNumber: savedDoc.docNo?.replace(/^(INV|REC)-/, modal === 'receipt' ? 'REC-' : 'INV-') || openedInv.docNumber,
+    docNumber: (modal === 'receipt' ? savedDoc.receiptNo : savedDoc.docNo) || openedInv.docNumber,
     _saved: true,
     _id: savedDoc.id,
   }

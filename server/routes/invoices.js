@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { connectDB } from '../lib/mongodb.js'
 import { naturalSortRoomNumber } from '../lib/utils.js'
+import { assignReceiptNumbers } from '../lib/receipt.js'
 
 const router = Router()
 
@@ -13,6 +14,7 @@ router.get('/', async (req, res) => {
     if (month) query.month = month
     if (roomId) query.roomId = roomId
 
+    await assignReceiptNumbers(db) // รวมถึงใบที่ชำระไว้ก่อนมีเลข BPR
     const invoices = await db.collection('invoices').find(query).toArray()
     invoices.sort((a, b) => {
       if (a.month !== b.month) return b.month.localeCompare(a.month)
@@ -47,7 +49,9 @@ router.post('/', async (req, res) => {
         { id: existing.id },
         { $set: { ...req.body, updatedAt: new Date().toISOString() } }
       )
-      return res.status(200).json({ ...req.body, id: existing.id })
+      await assignReceiptNumbers(db)
+      const updated = await db.collection('invoices').findOne({ id: existing.id })
+      return res.status(200).json({ ...req.body, id: existing.id, receiptNo: updated?.receiptNo })
     }
 
     const invoice = {
@@ -58,7 +62,9 @@ router.post('/', async (req, res) => {
     }
 
     await db.collection('invoices').insertOne(invoice)
-    res.status(200).json(invoice)
+    await assignReceiptNumbers(db)
+    const created = await db.collection('invoices').findOne({ id: invoice.id })
+    res.status(200).json({ ...invoice, receiptNo: created?.receiptNo })
   } catch (e) {
     console.error('POST /api/invoices error:', e)
     res.status(500).json({ error: e.message })
@@ -76,7 +82,9 @@ router.put('/', async (req, res) => {
       { id },
       { $set: { ...data, updatedAt: new Date().toISOString() } }
     )
-    res.status(200).json({ id, ...data })
+    await assignReceiptNumbers(db)
+    const updated = await db.collection('invoices').findOne({ id })
+    res.status(200).json({ id, ...data, receiptNo: updated?.receiptNo })
   } catch (e) {
     console.error('PUT /api/invoices error:', e)
     res.status(500).json({ error: e.message })
