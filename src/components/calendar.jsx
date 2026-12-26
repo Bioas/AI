@@ -9,6 +9,7 @@ import Modal from './ui/modal'
 import Button from './ui/button'
 import DatePickerField from './ui/datepicker'
 import Select from './ui/select'
+import IdScanModal from './IdScanModal'
 
 const THAI_MONTHS = ['', 'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม']
 const DAY_HEADERS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส']
@@ -25,6 +26,7 @@ export default function Calendar() {
   const [detailResidentId, setDetailResidentId] = useState(null)
   const [formRoom, setFormRoom] = useState('')
   const [formName, setFormName] = useState('')
+  const [scanResident, setScanResident] = useState(null)
   const [guestMode, setGuestMode] = useState('')
   const [formGuestId, setFormGuestId] = useState('')
   const [formCheckIn, setFormCheckIn] = useState('')
@@ -330,6 +332,7 @@ export default function Calendar() {
         roomId: formRoom, moveInDate: formCheckIn, moveOutDate: formCheckOut,
         deposit: formDeposit, licensePlate: source.licensePlate || '',
         emergencyContact: source.emergencyContact || '', emergencyPhone: source.emergencyPhone || '',
+        birthDate: source.birthDate || '', address: source.address || '',
         companyName: source.companyName || '', companyAddress: source.companyAddress || '', companyTaxId: source.companyTaxId || '',
         // LINE ของผู้พักรายเดือนยังต้องผูกกับสัญญาเดิม
         lineUserId: source.rentalType === 'daily' ? source.lineUserId || '' : '', rentalType: 'daily', tenantType: formTenantType,
@@ -841,6 +844,10 @@ export default function Calendar() {
         </div>
       </Modal>
 
+      {scanResident && (
+        <IdScanModal resident={scanResident} onClose={() => { setScanResident(null); setShowDetail(true) }} />
+      )}
+
       {/* Booking Detail Modal */}
       <Modal open={showDetail} onClose={() => { setShowDetail(false); setDetailRoomId(null); setDetailResidentId(null); setIsEditingDetail(false) }}>
         <div className="p-4 sm:p-6">
@@ -927,6 +934,16 @@ export default function Calendar() {
                   <dt className="text-xs sm:text-sm text-neutral-500">ชื่อผู้พัก</dt>
                   <dd className="text-xs sm:text-sm font-medium text-neutral-800">{resident.name}</dd>
                 </div>
+                {[
+                  ['เลขบัตรประชาชน', resident.idCard],
+                  ['วันเกิด', resident.birthDate && formatDate(resident.birthDate)],
+                  ['ที่อยู่', resident.address],
+                ].map(([label, value]) => (
+                  <div key={label} className="py-2.5 sm:py-3 flex justify-between gap-4">
+                    <dt className="text-xs sm:text-sm text-neutral-500 shrink-0">{label}</dt>
+                    <dd className="text-xs sm:text-sm font-medium text-neutral-800 text-right">{value || '—'}</dd>
+                  </div>
+                ))}
                 <div className="py-2.5 sm:py-3 flex justify-between">
                   <dt className="text-xs sm:text-sm text-neutral-500">เตียงเสริม</dt>
                   <dd className="text-xs sm:text-sm font-medium text-neutral-800">{(room.residentId === resident.id ? room.extraBed : resident.extraBed) || 0} เตียง</dd>
@@ -958,6 +975,12 @@ export default function Calendar() {
               </dl>
             )
           })()}
+          {!isEditingDetail && (
+            <button onClick={() => { const r = residents.find(x => x.id === detailResidentId); if (r) { setShowDetail(false); setScanResident(r) } }}
+              className="w-full h-10 mt-4 rounded-xl text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors">
+              สแกนบัตรประชาชน / แก้ข้อมูลบัตร
+            </button>
+          )}
           {!isEditingDetail && (
             <div className="flex flex-wrap items-center gap-2 mt-5 pt-4 border-t border-neutral-100">
               <span className="text-xs sm:text-sm text-neutral-500 mr-auto">ออกบิล</span>

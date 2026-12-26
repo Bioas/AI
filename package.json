@@ -19,15 +19,16 @@
     "cors": "^2.8.5",
     "dotenv": "^17.4.2",
     "express": "^4.19.0",
-    "puppeteer": "^24.0.0",
     "framer-motion": "^12.38.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "mongodb": "^6.21.0",
+    "puppeteer": "^24.0.0",
     "puppeteer-core": "^24.43.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.23.0"
+    "react-router-dom": "^6.23.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/react": "^18",

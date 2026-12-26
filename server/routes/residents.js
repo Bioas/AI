@@ -107,6 +107,8 @@ router.post('/', async (req, res) => {
       companyAddress: req.body.companyAddress?.trim() || '',
       companyTaxId: req.body.companyTaxId || '',
       note: req.body.note?.trim() || '',
+      birthDate: req.body.birthDate || '',
+      address: req.body.address?.trim() || '',
       extraBed: Number(req.body.extraBed) || 0,
       discount: Number(req.body.discount) || 0,
       createdAt: new Date().toISOString(),
@@ -179,6 +181,9 @@ router.put('/', async (req, res) => {
       companyAddress: (data.companyAddress || '').trim(),
       companyTaxId: data.companyTaxId || '',
       note: data.note?.trim() || '',
+      // ฟอร์มอื่นไม่ได้ส่งสองช่องนี้มา จึงคงค่าเดิมไว้
+      birthDate: data.birthDate ?? oldResident?.birthDate ?? '',
+      address: (data.address ?? oldResident?.address ?? '').trim(),
       extraBed: Number(data.extraBed ?? oldResident?.extraBed) || 0,
       discount: Number(data.discount ?? oldResident?.discount) || 0,
       updatedAt: new Date().toISOString(),

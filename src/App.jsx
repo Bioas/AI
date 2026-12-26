@@ -9,6 +9,7 @@ import { printElement } from './lib/print'
 import Spinner from './components/ui/spinner'
 import PreviewWrapper from './components/ui/preview-wrapper'
 
+const Analytics = lazy(() => import('./components/analytics'))
 const BillEditModal = lazy(() => import('./components/BillEditModal'))
 const Dashboard = lazy(() => import('./components/dashboard'))
 const Room = lazy(() => import('./components/room'))
@@ -74,6 +75,7 @@ export default function App() {
                 <Route path="/residents" element={<Resident />} />
                 <Route path="/settings" element={<Setting />} />
                 <Route path="/calendar" element={<Calendar />} />
+                <Route path="/analytics" element={<Analytics />} />
               </Routes>
             </AnimatePresence>
           </Suspense>
