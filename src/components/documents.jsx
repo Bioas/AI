@@ -177,7 +177,7 @@ export default function Documents() {
       const tenant = inv.tenantName || room?.tenantName || '—'
       const rentalType = room?.rentalType || 'monthly'
       const isDaily = rentalType === 'daily' || rentalType === 'รายวัน'
-      const docNumber = generateDocNumber(inv, invoices, rooms, activeTab)
+      const docNumber = inv.docNo?.replace(/^(INV|REC)-/, activeTab === 'receipt' ? 'REC-' : 'INV-') || generateDocNumber(inv, invoices, rooms, activeTab)
       return { inv, number, tenant, isDaily, docNumber }
     }).sort((a, b) => {
       const na = parseInt(a.docNumber.split('-').pop(), 10)
@@ -190,7 +190,7 @@ export default function Documents() {
     const room = roomById[inv.roomId]
     const number = inv.roomNumber || room?.roomNumber || room?.number || '—'
     const tenant = inv.tenantName || room?.tenantName || '—'
-    const docNumber = generateDocNumber(inv, invoices, rooms, dt)
+    const docNumber = inv.docNo?.replace(/^(INV|REC)-/, dt === 'receipt' ? 'REC-' : 'INV-') || generateDocNumber(inv, invoices, rooms, dt)
     return {
       ...inv,
       room: number,

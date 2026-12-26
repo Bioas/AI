@@ -1,40 +1,28 @@
 import { useApp } from '../context/AppContext'
-import { formatMonth, waterFlatDetail } from '../lib/constants'
+import { formatMonth } from '../lib/constants'
+import { getBillItems, formatThaiShortDate } from '../lib/bill'
 
 export default function ReceiptPreview({ inv }) {
   const { settings, rooms } = useApp()
-  const cf = settings.commonFee || 0
-  const inf = settings.internetFee || 0
   const roomData = rooms.find(r => r.roomNumber === inv.room || r.number === inv.room)
   const isDaily = roomData?.rentalType === 'daily' || roomData?.rentalType === 'รายวัน'
-  const items = isDaily ? [
-    { 
-      desc: inv.room, 
-      detail: (
-        <>
-          <div>เช็คอิน: {inv.moveInDate ? new Date(inv.moveInDate).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</div>
-          <div>เช็คเอาท์: {inv.moveOutDate ? new Date(inv.moveOutDate).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</div>
-        </>
-      ), 
-      unit: `${inv.days || 1} คืน`, 
-      pricePerUnit: inv.rent / (inv.days || 1),
-      amount: inv.rent 
-    },
-    ...(inv.extraBed > 0 ? [{ desc: 'เตียงเสริม', detail: `${inv.extraBed} เตียง`, unit: `เตียง`, pricePerUnit: inv.extraBedCost / inv.extraBed, amount: inv.extraBedCost }] : []),
-    ...(inv.discount > 0 ? [{ desc: 'ส่วนลด', detail: '', unit: '', pricePerUnit: 1, amount: -inv.discount }] : []),
-  ] : [
-    { desc: 'ค่าเช่าห้อง', detail: `ห้อง ${inv.room}`, amount: inv.rent },
-    { desc: 'ค่าไฟฟ้า', detail: `${inv.elecUnits} หน่วย × ${inv.rateElec} บาท`, amount: inv.elecCost },
-    { desc: 'ค่าน้ำประปา', detail: waterFlatDetail(inv.waterUnits, inv.rateWater, settings), amount: inv.waterCost },
-    ...(cf > 0 ? [{ desc: 'ค่าส่วนกลาง', detail: '', amount: cf }] : []),
-    ...(inf > 0 ? [{ desc: 'ค่าอินเทอร์เน็ต', detail: '', amount: inf }] : []),
-  ]
+  const items = getBillItems(inv, isDaily, settings).map(item => !isDaily ? item : {
+    ...item,
+    detail: item.isRent ? (
+      <>
+        <div>เช็คอิน: {formatThaiShortDate(inv.moveInDate) || '—'}</div>
+        <div>เช็คเอาท์: {formatThaiShortDate(inv.moveOutDate) || '—'}</div>
+      </>
+    ) : item.detail,
+    unit: item.isRent ? `${item.qty || 1} ${item.unit || 'คืน'}` : item.unit,
+    pricePerUnit: item.unitPrice,
+  })
   const total = items.reduce((s, i) => s + i.amount, 0)
   const now = new Date()
   const y = now.getFullYear() + 543
   const m = now.toLocaleDateString('th-TH', { month: 'short' })
   const d = now.getDate()
-  const receiptDate = `${d} ${m} ${y}`
+  const receiptDate = inv.docDate || `${d} ${m} ${y}`
   const receiptNo = inv.docNumber ? inv.docNumber.replace('INV-', 'REC-') : `REC-${inv.room}-${inv.month?.replace('-', '') || ''}`
 
   const bahtText = numberToBahtText(total)

@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useApp } from '../context/AppContext'
 import DatePickerField from './ui/datepicker'
-import { THAI_SHORT_MONTHS } from '../lib/constants'
+import { THAI_SHORT_MONTHS, formatMonth } from '../lib/constants'
 
 // fields.date เก็บเป็นข้อความไทย เช่น "20 ธ.ค. 2569" — แปลงไป-กลับกับ Date สำหรับ date picker
 export function parseThaiDate(str) {
@@ -96,7 +96,7 @@ function FieldInput({ value, onChange, onBlur, onKeyDown, color }) {
   )
 }
 
-export default function EditableBillPreview({ type, isDaily, fields, items, roomOptions = [], roomRents = {}, onFieldChange, onItemsChange }) {
+export default function EditableBillPreview({ type, isDaily, fields, items, roomOptions = [], roomRents = {}, lockRoom = false, onFieldChange, onItemsChange }) {
   const { settings } = useApp()
   const [editingKey, setEditingKey] = useState(null)
   const [editVal, setEditVal] = useState('')
@@ -303,7 +303,7 @@ export default function EditableBillPreview({ type, isDaily, fields, items, room
           <div className="text-right">
             <span className={infoLabelCls}>ห้อง</span>
             <span className="font-medium text-neutral-800 ml-2">
-              <RoomSelect value={fields.room} options={roomOptions} color={c} onChange={handleRoomChange} />
+              {lockRoom ? fields.room : <RoomSelect value={fields.room} options={roomOptions} color={c} onChange={handleRoomChange} />}
             </span>
           </div>
           {isDaily ? (
@@ -329,8 +329,10 @@ export default function EditableBillPreview({ type, isDaily, fields, items, room
             <span className={`${infoLabelCls} shrink-0`}>เดือน</span>
             <span className="font-medium text-neutral-800 ml-2">
               <span>
-                <DatePickerField plain selected={parseYm(fields.month)} placeholder="เลือกเดือน" showMonthPicker
-                  onChange={d => d && onFieldChange('month', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)} />
+                {lockRoom ? formatMonth(fields.month) : (
+                  <DatePickerField plain selected={parseYm(fields.month)} placeholder="เลือกเดือน" showMonthPicker
+                    onChange={d => d && onFieldChange('month', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)} />
+                )}
               </span>
             </span>
           </div>

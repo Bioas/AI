@@ -61,8 +61,8 @@ function formatNumber(n) {
 }
 
 function buildInvoiceHtml(data) {
-  const { tenantName, roomNumber, billingMonth, items, total, dormName, dormAddress, dormPhone, logo, qrCode, signature, taxId, docNumber } = data
-  const issueDate = formatIssueDate()
+  const { tenantName, roomNumber, billingMonth, items, total, dormName, dormAddress, dormPhone, logo, qrCode, signature, taxId, docNumber, docDate } = data
+  const issueDate = docDate || formatIssueDate()
   const sigDate = formatShortDate()
 
   const itemRows = items.map((item, i) => `
@@ -184,8 +184,8 @@ function buildInvoiceHtml(data) {
 }
 
 function buildReceiptHtml(data) {
-  const { tenantName, roomNumber, billingMonth, items, total, dormName, dormAddress, dormPhone, logo, qrCode, signature, stamp, taxId, docNumber } = data
-  const issueDate = formatIssueDate()
+  const { tenantName, roomNumber, billingMonth, items, total, dormName, dormAddress, dormPhone, logo, qrCode, signature, stamp, taxId, docNumber, docDate } = data
+  const issueDate = docDate || formatIssueDate()
   const receiptNo = docNumber ? docNumber.replace('INV-', 'REC-') : ''
   const bahtText = numberToBahtText(total)
 
@@ -312,7 +312,7 @@ function getFilename(roomNumber, billingMonth, type) {
 
 router.post('/', async (req, res) => {
   try {
-    const { to, token, items, total, tenantName, roomNumber, billingMonth, dormName, dormAddress, dormPhone, logo, qrCode, signature, stamp, taxId, docNumber, type } = req.body
+    const { to, token, items, total, tenantName, roomNumber, billingMonth, dormName, dormAddress, dormPhone, logo, qrCode, signature, stamp, taxId, docNumber, docDate, type } = req.body
 
     if (!process.env.BLOB_READ_WRITE_TOKEN) {
       return res.status(500).json({ error: 'Vercel Blob token not configured. Set BLOB_READ_WRITE_TOKEN in environment.' })
@@ -334,7 +334,7 @@ router.post('/', async (req, res) => {
     const html = buildHtml({
       tenantName, roomNumber, billingMonth, items, total,
       dormName, dormAddress, dormPhone, logo, qrCode,
-      signature, stamp, taxId, docNumber,
+      signature, stamp, taxId, docNumber, docDate,
     })
 
     let browser

@@ -16,7 +16,7 @@ const BOOKING_COLORS = ['#dcfce7', '#e0f2fe', '#fef3c7', '#ffe4e6', '#f3e8ff', '
 
 export default function Calendar() {
   const navigate = useNavigate()
-  const { rooms, residents, toast, fetchRooms, fetchResidents } = useApp()
+  const { rooms, residents, toast, fetchRooms, fetchResidents, calcInv, setViewInv, setModal } = useApp()
   const today = new Date()
   const [viewDate, setViewDate] = useState(new Date())
   const [showAdd, setShowAdd] = useState(false)
@@ -253,6 +253,22 @@ export default function Calendar() {
     setIsEditingDetail(false)
     setShowDetail(true)
   }, [])
+
+  // เปิดบิลของการจองที่เลือก เพื่อพิมพ์หรือดาวน์โหลด
+  const openBill = (type) => {
+    const room = rooms.find(r => r.id === detailRoomId)
+    const guest = residents.find(r => r.id === detailResidentId)
+    if (!room || !guest?.moveInDate) { toast('ไม่พบข้อมูลการจอง', true); return }
+    const checkIn = guest.moveInDate.slice(0, 10)
+    const inv = calcInv(room, checkIn.slice(0, 7), guest)
+    const prefix = type === 'receipt' ? 'REC' : 'INV'
+    const docNumber = inv.docNo
+      ? inv.docNo.replace(/^(INV|REC)-/, `${prefix}-`)
+      : `${prefix}-${room.roomCode || roomLabel(room)}-${checkIn.replace(/-/g, '')}`
+    setShowDetail(false)
+    setViewInv({ ...inv, docNumber, _isDaily: true })
+    setModal(type)
+  }
 
   const handleSave = async () => {
     if (!formName.trim()) { toast('กรุณากรอกชื่อผู้เข้าพัก', true); return }
@@ -840,6 +856,15 @@ export default function Calendar() {
               </dl>
             )
           })()}
+          {!isEditingDetail && (
+            <div className="flex flex-wrap items-center gap-2 mt-5 pt-4 border-t border-neutral-100">
+              <span className="text-xs sm:text-sm text-neutral-500 mr-auto">ออกบิล</span>
+              <button onClick={() => openBill('invoice')}
+                className="h-9 sm:h-10 px-4 rounded-xl text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition-colors">ใบแจ้งหนี้</button>
+              <button onClick={() => openBill('receipt')}
+                className="h-9 sm:h-10 px-4 rounded-xl text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors">ใบเสร็จรับเงิน</button>
+            </div>
+          )}
           <div className="flex gap-3 justify-end mt-5 pt-4 border-t border-neutral-100">
             {isEditingDetail ? (
               <>

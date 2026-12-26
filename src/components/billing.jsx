@@ -16,7 +16,8 @@ import Modal from './ui/modal'
 import PreviewWrapper from './ui/preview-wrapper'
 import EditableBillPreview, { parseThaiDate } from './EditableBillPreview'
 import Select from './ui/select'
-import { getCurrentMonth } from '../lib/api'
+import { api, getCurrentMonth } from '../lib/api'
+import { getBillItems, billFieldsFromItems, formatThaiShortDate } from '../lib/bill'
 
 function getRefYm(inv, room) {
   if (!inv?.month) return ''
@@ -125,6 +126,7 @@ export default function Billing() {
   })
   const [editableBillItems, setEditableBillItems] = useState([])
   const [savingBill, setSavingBill] = useState(false)
+  const [editTarget, setEditTarget] = useState(null) // บิลในตารางที่กำลังแก้ไข
 
   const period = invMonth
 
@@ -224,7 +226,10 @@ export default function Billing() {
       } else {
         runningNum = unsavedPos[item.room.id] || (allEntries.length + 1)
       }
-      const docNumber = formatDocNumber(item.inv, item.room, activeTab, runningNum)
+      // เลขที่ที่ผู้ใช้แก้เองมาก่อน โดยสลับคำนำหน้าตามประเภทเอกสาร
+      const docNumber = item.inv.docNo
+        ? item.inv.docNo.replace(/^(INV|REC)-/, activeTab === 'receipt' ? 'REC-' : 'INV-')
+        : formatDocNumber(item.inv, item.room, activeTab, runningNum)
       return { room: item.room, inv: item.inv, docNumber }
     })
   }, [displayRooms, allEntries, period, calcInv, activeTab])
@@ -441,7 +446,86 @@ export default function Billing() {
     return map
   }, [rooms])
 
+  // เปิดตัวแก้ไขโดยเติมค่าที่ระบบคำนวณ (หรือค่าที่บันทึกไว้) ให้ก่อน
+  const startEditBill = (room, inv, docNumber) => {
+    const fields = {
+      docNumber,
+      date: inv.docDate || formatThaiShortDate(new Date()),
+      tenant: (inv.tenantType === 'company' && inv.companyName) || inv.tenant,
+      room: inv.room,
+      month: inv.month.slice(0, 7),
+      checkIn: formatThaiShortDate(inv.moveInDate),
+      checkOut: formatThaiShortDate(inv.moveOutDate),
+    }
+    setEditTarget({ room, inv, initial: fields })
+    setCreateBillType(activeTab)
+    setCreateBillRental(rentalTab)
+    setEditableBillFields(fields)
+    setEditableBillItems(getBillItems(inv, rentalTab === 'daily', settings).map(i => ({ ...i })))
+    setCreateBillStep('edit')
+  }
+
+  const handleSaveEdit = async () => {
+    const { room, inv, initial } = editTarget
+    const fields = editableBillFields
+    if (!fields.tenant) {
+      toast('กรุณากรอกชื่อผู้พัก', true)
+      return
+    }
+    setSavingBill(true)
+    try {
+      const toIso = (str) => {
+        const d = parseThaiDate(str)
+        return d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : ''
+      }
+      const changes = {
+        ...billFieldsFromItems(editableBillItems, createBillRental === 'daily'),
+        ...(inv.tenantType === 'company' ? { companyName: fields.tenant } : { tenantName: fields.tenant }),
+        ...(fields.date !== initial.date ? { docDate: fields.date } : {}),
+        ...(fields.docNumber !== initial.docNumber ? { docNo: fields.docNumber } : {}),
+        ...(fields.checkIn !== initial.checkIn ? { moveInDate: toIso(fields.checkIn) } : {}),
+        ...(fields.checkOut !== initial.checkOut ? { moveOutDate: toIso(fields.checkOut) } : {}),
+      }
+      if (inv._saved) {
+        await api('/api/invoices', 'PUT', { id: inv._id, ...changes })
+      } else {
+        await api('/api/invoices', 'POST', {
+          roomId: room.id,
+          roomNumber: inv.room,
+          tenantName: inv.tenant,
+          tenantPhone: inv.phone,
+          tenantUserId: inv.userId,
+          month: inv.month,
+          elecUnits: inv.elecUnits,
+          waterUnits: inv.waterUnits,
+          prevElec: inv.prevElec,
+          curElec: inv.curElec,
+          prevWater: inv.prevWater,
+          curWater: inv.curWater,
+          rateElec: inv.rateElec,
+          rateWater: inv.rateWater,
+          moveInDate: inv.moveInDate,
+          moveOutDate: inv.moveOutDate,
+          tenantType: inv.tenantType,
+          companyName: inv.companyName,
+          companyAddress: inv.companyAddress,
+          companyTaxId: inv.companyTaxId,
+          paid: false,
+          ...changes,
+        })
+      }
+      await fetchAll()
+      toast(`บันทึกการแก้ไขห้อง ${inv.room} เรียบร้อย`)
+      setCreateBillStep(null)
+    } catch (e) {
+      toast(`บันทึกไม่สำเร็จ: ${e.message}`, true)
+    } finally {
+      setSavingBill(false)
+    }
+  }
+
   const startCreateBill = (rental) => {
+    setEditTarget(null)
     setCreateBillRental(rental)
     setEditableBillItems(rental === 'daily'
       ? [{ desc: '', detail: '', isRent: true, qty: null, unit: 'คืน', unitPrice: null, amount: 0 }]
@@ -474,32 +558,17 @@ export default function Billing() {
         setSavingBill(false)
         return
       }
-      const rentItem = editableBillItems.find(i => i.isRent || i.desc.includes('ค่าเช่า'))
-      const bedItem = isDaily ? editableBillItems.find(i => i.desc.includes('เตียงเสริม')) : null
-      const discountItem = isDaily ? editableBillItems.find(i => i.desc.includes('ส่วนลด')) : null
-      const total = editableBillItems.reduce((s, i) => s + i.amount, 0)
       const body = {
         roomId: matchedRoom?.id || '',
         roomNumber: editableBillFields.room,
         tenantName: editableBillFields.tenant,
         month,
-        rent: rentItem?.amount || 0,
-        ...(isDaily ? {
-          days: Number(rentItem?.qty) || 0,
-          moveInDate: toIso(checkIn),
-          moveOutDate: toIso(checkOut),
-          extraBed: Number(bedItem?.qty) || (bedItem ? 1 : 0),
-          extraBedCost: bedItem?.amount || 0,
-          discount: Math.abs(discountItem?.amount || 0),
-          tenantType: 'individual',
-        } : {}),
+        ...(isDaily ? { moveInDate: toIso(checkIn), moveOutDate: toIso(checkOut), tenantType: 'individual' } : {}),
         elecUnits: 0,
-        elecCost: editableBillItems.find(i => i.desc.includes('ค่าไฟฟ้า'))?.amount || 0,
         waterUnits: 0,
-        waterCost: editableBillItems.find(i => i.desc.includes('ค่าน้ำ'))?.amount || 0,
-        commonFee: editableBillItems.find(i => i.desc.includes('ส่วนกลาง'))?.amount || 0,
-        internetFee: editableBillItems.find(i => i.desc.includes('อินเทอร์เน็ต'))?.amount || 0,
-        total,
+        ...billFieldsFromItems(editableBillItems, isDaily),
+        docDate: editableBillFields.date,
+        docNo: editableBillFields.docNumber,
         paid: createBillType === 'receipt',
         rateElec: settings.rateElec || 7,
         rateWater: settings.rateWater || 20,
@@ -528,7 +597,7 @@ export default function Billing() {
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
       <PageHeader title="ออกบิลห้องพัก" description="ออกใบแจ้งหนี้และใบเสร็จรับเงิน"
         action={
-          <button onClick={() => { setCreateBillStep('select'); setCreateBillType('invoice') }}
+          <button onClick={() => { setEditTarget(null); setCreateBillStep('select'); setCreateBillType('invoice') }}
             className="h-10 px-5 rounded-xl text-sm font-semibold bg-gradient-to-br from-lime-400 to-lime-500 text-neutral-900 hover:from-lime-300 hover:to-lime-400 transition-all shadow-md shadow-lime-200/50 hover:shadow-lg hover:shadow-lime-300/40 inline-flex items-center gap-2">
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             สร้างบิล
@@ -619,7 +688,7 @@ export default function Billing() {
           <div className="p-6">
             <h3 className={`text-base font-semibold mb-4 ${createBillType === 'invoice' ? 'text-amber-700' : 'text-emerald-700'}`}>
               <svg className={`w-4 h-4 inline ${createBillType === 'invoice' ? 'text-amber-500' : 'text-emerald-500'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-              {' '}{createBillType === 'invoice' ? 'ใบแจ้งหนี้' : 'ใบเสร็จรับเงิน'} ({createBillRental === 'daily' ? 'รายวัน' : 'รายเดือน'}) — กรอกข้อมูลเอง
+              {' '}{createBillType === 'invoice' ? 'ใบแจ้งหนี้' : 'ใบเสร็จรับเงิน'} ({createBillRental === 'daily' ? 'รายวัน' : 'รายเดือน'}) — {editTarget ? 'แก้ไขข้อมูล' : 'กรอกข้อมูลเอง'}
             </h3>
 
             <PreviewWrapper>
@@ -630,16 +699,19 @@ export default function Billing() {
                 items={editableBillItems}
                 roomOptions={createBillRoomOptions}
                 roomRents={createBillRoomRents}
+                lockRoom={!!editTarget}
                 onFieldChange={(key, value) => setEditableBillFields(prev => ({ ...prev, [key]: value }))}
                 onItemsChange={(newItems) => setEditableBillItems(newItems)}
               />
             </PreviewWrapper>
             <div className="flex gap-3 justify-end mt-6 pt-4 border-t border-neutral-100">
-              <button onClick={() => setCreateBillStep('rental')}
-                className="h-9 px-4 rounded-xl text-sm font-medium text-neutral-500 hover:bg-neutral-100 transition-colors">
-                ← เลือกประเภทใหม่
-              </button>
-              <button onClick={handleSaveBill} disabled={savingBill}
+              {!editTarget && (
+                <button onClick={() => setCreateBillStep('rental')}
+                  className="h-9 px-4 rounded-xl text-sm font-medium text-neutral-500 hover:bg-neutral-100 transition-colors">
+                  ← เลือกประเภทใหม่
+                </button>
+              )}
+              <button onClick={editTarget ? handleSaveEdit : handleSaveBill} disabled={savingBill}
                 className={`h-9 px-6 rounded-xl text-sm font-medium text-white transition-all shadow-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap ${
                   savingBill ? 'opacity-50 pointer-events-none' : ''
                 } ${
@@ -773,11 +845,11 @@ export default function Billing() {
                                   <div className="grid grid-cols-2 gap-1.5">
                                     <div className="bg-lime-50/60 rounded-lg px-2.5 py-2 border border-lime-100/40">
                                       <div className="text-[10px] text-lime-600 font-medium">เช็คอิน</div>
-                                      <div className="font-semibold text-neutral-800 text-xs truncate">{formatTHDateShort(res?.moveInDate)}</div>
+                                      <div className="font-semibold text-neutral-800 text-xs truncate">{formatTHDateShort(inv.moveInDate || res?.moveInDate)}</div>
                                     </div>
                                     <div className="bg-amber-50/60 rounded-lg px-2.5 py-2 border border-amber-100/40">
                                       <div className="text-[10px] text-amber-500 font-medium">เช็คเอาท์</div>
-                                      <div className="font-semibold text-neutral-800 text-xs truncate">{formatTHDateShort(res?.moveOutDate)}</div>
+                                      <div className="font-semibold text-neutral-800 text-xs truncate">{formatTHDateShort(inv.moveOutDate || res?.moveOutDate)}</div>
                                     </div>
                                   </div>
                                 ) : (
@@ -805,6 +877,8 @@ export default function Billing() {
                                   </div>
                                   <div className="flex items-center gap-2">
                                     <StatusBadge paid={inv.paid} onClick={() => handleTogglePaid(r, inv)} />
+                                    <button onClick={e => { e.stopPropagation(); startEditBill(r, inv, docNumber) }}
+                                      className="h-8 px-3 rounded-lg text-xs font-medium transition-colors border bg-white text-neutral-600 hover:bg-neutral-50 border-neutral-200">แก้ไข</button>
                                     <button onClick={e => { e.stopPropagation(); handleView(inv, docNumber) }}
                                       className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors border ${
                                         activeTab === 'invoice'
@@ -843,10 +917,10 @@ export default function Billing() {
                             {rentalTab === 'daily' ? (
                               <>
                                 <td className="hidden md:table-cell px-4 py-3.5">
-                                  <span className="text-neutral-700 whitespace-nowrap">{formatTHDateShort(res?.moveInDate)}</span>
+                                  <span className="text-neutral-700 whitespace-nowrap">{formatTHDateShort(inv.moveInDate || res?.moveInDate)}</span>
                                 </td>
                                 <td className="hidden md:table-cell px-4 py-3.5">
-                                  <span className="text-neutral-700 whitespace-nowrap">{formatTHDateShort(res?.moveOutDate)}</span>
+                                  <span className="text-neutral-700 whitespace-nowrap">{formatTHDateShort(inv.moveOutDate || res?.moveOutDate)}</span>
                                 </td>
                                 <td className="hidden md:table-cell px-4 py-3.5">
                                   <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 text-xs font-semibold">{inv.days || 1} คืน</span>
@@ -870,6 +944,7 @@ export default function Billing() {
                             </td>
                             <td className="hidden md:table-cell px-4 py-3.5">
                               <div className="flex gap-1.5">
+                                <button onClick={e => { e.stopPropagation(); startEditBill(r, inv, docNumber) }} className="h-8 px-3 rounded-lg text-xs font-medium transition-colors border bg-white text-neutral-600 hover:bg-neutral-50 border-neutral-200 whitespace-nowrap">แก้ไข</button>
                                 <button onClick={e => { e.stopPropagation(); handleView(inv, docNumber) }} className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors border ${
                                   activeTab === 'invoice'
                                     ? 'bg-lime-50 text-lime-700 hover:bg-lime-100 border-lime-100'

@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react'
 import { api, getCurrentMonth } from '../lib/api'
-import { formatMonth, calcWaterCost, waterFlatDetail, getPrevMeter } from '../lib/constants'
+import { formatMonth, calcWaterCost, getPrevMeter } from '../lib/constants'
+import { getBillItems } from '../lib/bill'
 
 const AppContext = createContext(null)
 
@@ -95,8 +96,11 @@ export function AppProvider({ children }) {
 
   useEffect(() => { fetchAll() }, [fetchAll])
 
-  const calcInv = useCallback((room, m) => {
-      const saved = invoices.find(x => x.roomId === room.id && x.month && x.month.startsWith(m))
+  // guest: ออกบิลให้การจองที่ระบุ (ห้องรายวันมีได้หลายการจอง) แทนผู้พักล่าสุดของห้อง
+  const calcInv = useCallback((room, m, guest) => {
+      const saved = guest
+        ? invoices.find(x => x.roomId === room.id && x.moveInDate && x.moveInDate.slice(0, 10) === (guest.moveInDate || '').slice(0, 10))
+        : invoices.find(x => x.roomId === room.id && x.month && x.month.startsWith(m))
       if (saved) {
         const resData = residents.find(r => r.id === saved.residentId)
         return {
@@ -123,6 +127,7 @@ export function AppProvider({ children }) {
           companyTaxId: saved.companyTaxId || resData?.companyTaxId || '',
           commonFee: saved.commonFee || 0,
           internetFee: saved.internetFee || 0,
+          items: saved.items, docDate: saved.docDate || '', docNo: saved.docNo || '',
           _saved: true, _id: saved.id,
         }
       }
@@ -132,7 +137,9 @@ export function AppProvider({ children }) {
     const eu = Math.max(0, Number(cur.elec || 0) - Number(prev.elec || 0))
     const wu = Math.max(0, Number(cur.water || 0) - Number(prev.water || 0))
     const waterCost = calcWaterCost(wu, settings.rateWater, settings)
-    const resident = room.residentId ? residents.find(r => r.id === room.residentId) : null
+    const resident = guest || (room.residentId ? residents.find(r => r.id === room.residentId) : null)
+    // เตียงเสริมและส่วนลดเก็บที่ห้อง จึงเป็นของผู้พักล่าสุดเท่านั้น
+    const ownsRoomExtras = !guest || guest.id === room.residentId
     const roomNumber = room.roomNumber || room.number
     const rentPrice = room.rentPrice || room.rent
     const cf = settings.commonFee || 0
@@ -151,10 +158,10 @@ export function AppProvider({ children }) {
       rent = days * rentPrice
     }
 
-    const extraBedCount = Number(room.extraBed) || 0
+    const extraBedCount = ownsRoomExtras ? Number(room.extraBed) || 0 : 0
     const extraBedRate = Number(settings.extraBedRate) || 200
     const extraBedCost = isDaily ? extraBedCount * extraBedRate : 0
-    const discount = Number(room.discount) || 0
+    const discount = ownsRoomExtras ? Number(room.discount) || 0 : 0
     return {
       room: roomNumber, tenant: resident?.name || room.tenantName || 'ไม่ระบุ',
       phone: resident?.phone || room.tenantPhone || '',
@@ -203,8 +210,9 @@ export function AppProvider({ children }) {
         total: inv.total,
         rateElec: inv.rateElec,
         rateWater: inv.rateWater,
-        commonFee: settings.commonFee || 0,
-        internetFee: settings.internetFee || 0,
+        commonFee: (inv._saved ? inv.commonFee : settings.commonFee) || 0,
+        internetFee: (inv._saved ? inv.internetFee : settings.internetFee) || 0,
+        ...(inv.items ? { items: inv.items } : {}),
         moveInDate: inv.moveInDate || resident?.moveInDate || '',
         moveOutDate: inv.moveOutDate || resident?.moveOutDate || '',
         tenantType: inv.tenantType || resident?.tenantType || 'individual',
@@ -540,15 +548,7 @@ export function AppProvider({ children }) {
       const label = type === 'receipt' ? 'ใบเสร็จรับเงิน' : 'ใบแจ้งหนี้'
       toast(`กำลังส่ง${label}...`)
 
-      const cf = Number(settings.commonFee) || 0
-      const inf = Number(settings.internetFee) || 0
-      const items = [
-        { desc: 'ค่าเช่าห้อง', detail: `ห้อง ${inv.room}`, amount: inv.rent },
-        { desc: 'ค่าไฟฟ้า', detail: `${inv.elecUnits} หน่วย × ${inv.rateElec} บาท`, amount: inv.elecCost },
-        { desc: 'ค่าน้ำประปา', detail: waterFlatDetail(inv.waterUnits, inv.rateWater, settings), amount: inv.waterCost },
-        ...(cf > 0 ? [{ desc: 'ค่าส่วนกลาง', detail: '', amount: cf }] : []),
-        ...(inf > 0 ? [{ desc: 'ค่าอินเทอร์เน็ต', detail: '', amount: inf }] : []),
-      ]
+      const items = getBillItems(inv, false, settings).map(({ desc, detail, amount }) => ({ desc, detail: detail || '', amount }))
       const total = items.reduce((s, i) => s + i.amount, 0)
       const monthLabel = formatMonth(inv.month)
 
@@ -573,6 +573,7 @@ export function AppProvider({ children }) {
           stamp: settings.stamp || null,
           taxId: settings.taxId || null,
           docNumber: inv.docNumber || null,
+          docDate: inv.docDate || null,
         }),
       })
 
