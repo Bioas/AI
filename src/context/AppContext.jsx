@@ -148,12 +148,13 @@ export function AppProvider({ children }) {
     const roomNumber = room.roomNumber || room.number
     const rentPrice = room.rentPrice || room.rent
     const cf = settings.commonFee || 0
-    const inf = settings.internetFee || 0
     const elecCost = eu * settings.rateElec
 
     const isRoomDaily = room.rentalType === 'daily' || room.rentalType === 'รายวัน'
     const isResidentDaily = resident && (resident.rentalType === 'daily' || resident.rentalType === 'รายวัน')
     const isDaily = isResidentDaily || (isRoomDaily && !resident)
+    // รายวันไม่คิดค่าอินเทอร์เน็ต (เป็นค่าบริการรายเดือน)
+    const inf = isDaily ? 0 : settings.internetFee || 0
     let rent = rentPrice
     let days = 1
     if (isDaily && resident?.moveInDate && resident?.moveOutDate) {
@@ -185,6 +186,7 @@ export function AppProvider({ children }) {
       companyAddress: resident?.companyAddress || '',
       companyTaxId: resident?.companyTaxId || '',
       residentId: guest?.id || '',
+      isDaily: !!isDaily,
       _saved: false,
     }
   }, [meters, residents, settings, invoices])
@@ -217,7 +219,7 @@ export function AppProvider({ children }) {
         rateElec: inv.rateElec,
         rateWater: inv.rateWater,
         commonFee: (inv._saved ? inv.commonFee : settings.commonFee) || 0,
-        internetFee: (inv._saved ? inv.internetFee : settings.internetFee) || 0,
+        internetFee: (inv._saved ? inv.internetFee : inv.isDaily ? 0 : settings.internetFee) || 0,
         ...(inv.items ? { items: inv.items } : {}),
         ...(inv.residentId ? { residentId: inv.residentId } : {}),
         ...(inv.docNo ? { docNo: inv.docNo } : {}),

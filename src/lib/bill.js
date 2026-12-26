@@ -14,7 +14,7 @@ export function getBillItems(inv, isDaily, settings) {
 
   // บิลที่บันทึกแล้วยึดค่าที่บันทึกไว้ บิลที่ยังไม่บันทึกยึดค่าจากการตั้งค่า
   const commonFee = Number((inv._saved ? inv.commonFee : settings.commonFee) || 0)
-  const internetFee = Number((inv._saved ? inv.internetFee : settings.internetFee) || 0)
+  const internetFee = Number((inv._saved ? inv.internetFee : isDaily ? 0 : settings.internetFee) || 0)
   const elec = { kind: 'elec', desc: 'ค่าไฟฟ้า', detail: `${inv.elecUnits} หน่วย × ${inv.rateElec} บาท`, amount: Number(inv.elecCost) || 0 }
   const water = { kind: 'water', desc: 'ค่าน้ำประปา', detail: waterFlatDetail(inv.waterUnits, inv.rateWater, settings), amount: Number(inv.waterCost) || 0 }
   const fees = [
