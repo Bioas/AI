@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useCallback } from 'react'
+import { lazy, Suspense, useEffect, useCallback, useState } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { SpeedInsights } from '@vercel/speed-insights/react'
@@ -9,6 +9,7 @@ import { printElement } from './lib/print'
 import Spinner from './components/ui/spinner'
 import PreviewWrapper from './components/ui/preview-wrapper'
 
+const BillEditModal = lazy(() => import('./components/BillEditModal'))
 const Dashboard = lazy(() => import('./components/dashboard'))
 const Room = lazy(() => import('./components/room'))
 const RoomDetail = lazy(() => import('./components/RoomDetail'))
@@ -30,10 +31,26 @@ const printBill = (id, inv) => {
 }
 
 export default function App() {
-  const { modal, viewInv, downloadPdf, sendPdfToLine, setModal, settings } = useApp()
+  const { modal, viewInv: openedInv, downloadPdf, sendPdfToLine, setModal, settings, invoices } = useApp()
+  const [editingBill, setEditingBill] = useState(false)
   const location = useLocation()
   const isDocumentsPage = location.pathname === '/documents'
-  const closeModal = useCallback(() => setModal(null), [])
+  const closeModal = useCallback(() => { setModal(null); setEditingBill(false) }, [])
+
+  // บิลที่เปิดจากปฏิทินแสดงตามเอกสารที่บันทึกล่าสุด จึงเห็นค่าที่แก้ทันที
+  const booking = openedInv?._booking
+  const savedDoc = booking && invoices.find(x => x.roomId === booking.roomId && (x.residentId
+    ? x.residentId === openedInv.residentId
+    : (x.moveInDate || '').slice(0, 10) === booking.checkIn))
+  const viewInv = !savedDoc ? openedInv : {
+    ...openedInv,
+    ...savedDoc,
+    room: savedDoc.roomNumber,
+    tenant: savedDoc.tenantName,
+    docNumber: savedDoc.docNo?.replace(/^(INV|REC)-/, modal === 'receipt' ? 'REC-' : 'INV-') || openedInv.docNumber,
+    _saved: true,
+    _id: savedDoc.id,
+  }
 
   useEffect(() => {
     document.title = settings.dormName || 'ระบบจัดการหอพัก'
@@ -71,7 +88,7 @@ export default function App() {
       <Suspense fallback={null}>{modal === 'resident' && <ResidentModal />}</Suspense>
 
       <Suspense fallback={null}>
-        {modal === 'invoice' && viewInv && (
+        {modal === 'invoice' && viewInv && !editingBill && (
               <ModalOverlay open={true} onClose={closeModal} maxWidth="max-w-3xl">
             <div className="p-6">
               <h3 className="text-base font-semibold text-neutral-800 mb-4"><svg className="text-lime-500 w-4 h-4 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> ใบแจ้งหนี้</h3>
@@ -80,6 +97,7 @@ export default function App() {
               </PreviewWrapper>
               <div className="flex gap-3 justify-end mt-6 pt-4 border-t border-neutral-100">
                 <button onClick={closeModal} className="h-9 px-4 rounded-xl text-sm font-medium text-neutral-500 hover:bg-neutral-100 transition-colors">ปิด</button>
+                {savedDoc && <button onClick={() => setEditingBill(true)} className="h-9 px-4 rounded-xl text-sm font-semibold text-neutral-700 bg-white border border-neutral-200 hover:bg-neutral-50 transition-colors">แก้ไข</button>}
                 <button onClick={() => printBill('invoicePdfContent', viewInv)} className="h-9 px-4 rounded-xl text-sm font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 transition-colors">พิมพ์</button>
                 <button onClick={() => downloadPdf(viewInv)} className="h-9 px-4 rounded-xl text-sm font-medium bg-gradient-to-br from-lime-400 to-lime-500 text-neutral-900 hover:from-lime-300 hover:to-lime-400 transition-all shadow-md shadow-lime-200/50 font-semibold"><svg className="w-4 h-4 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> PDF</button>
                 {!isDocumentsPage && !viewInv._isDaily && <button onClick={() => sendPdfToLine(viewInv)} className="h-9 px-4 rounded-xl text-sm font-medium bg-gradient-to-br from-teal-400 to-teal-500 text-white hover:from-teal-300 hover:to-teal-400 transition-all shadow-md shadow-teal-200/50"><svg className="w-4 h-4 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg> LINE</button>}
@@ -87,7 +105,7 @@ export default function App() {
             </div>
           </ModalOverlay>
         )}
-        {modal === 'receipt' && viewInv && (
+        {modal === 'receipt' && viewInv && !editingBill && (
               <ModalOverlay open={true} onClose={closeModal} maxWidth="max-w-3xl">
             <div className="p-6">
               <h3 className="text-base font-semibold text-neutral-800 mb-4"> ใบเสร็จรับเงิน</h3>
@@ -96,12 +114,16 @@ export default function App() {
               </PreviewWrapper>
               <div className="flex gap-3 justify-end mt-6 pt-4 border-t border-neutral-100">
                 <button onClick={closeModal} className="h-9 px-4 rounded-xl text-sm font-medium text-neutral-500 hover:bg-neutral-100 transition-colors">ปิด</button>
+                {savedDoc && <button onClick={() => setEditingBill(true)} className="h-9 px-4 rounded-xl text-sm font-semibold text-neutral-700 bg-white border border-neutral-200 hover:bg-neutral-50 transition-colors">แก้ไข</button>}
                 <button onClick={() => printBill('receiptPdfContent', viewInv)} className="h-9 px-4 rounded-xl text-sm font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 transition-colors">พิมพ์</button>
                 <button onClick={() => downloadPdf(viewInv)} className="h-9 px-4 rounded-xl text-sm font-medium bg-gradient-to-br from-emerald-400 to-emerald-500 text-white hover:from-emerald-300 hover:to-emerald-400 transition-all shadow-md shadow-emerald-200/50 font-semibold"><svg className="w-4 h-4 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> PDF</button>
                 {!isDocumentsPage && !viewInv._isDaily && <button onClick={() => sendPdfToLine(viewInv, 'receipt')} className="h-9 px-4 rounded-xl text-sm font-medium bg-gradient-to-br from-teal-400 to-teal-500 text-white hover:from-teal-300 hover:to-teal-400 transition-all shadow-md shadow-teal-200/50"><svg className="w-4 h-4 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg> LINE</button>}
               </div>
             </div>
           </ModalOverlay>
+        )}
+        {editingBill && savedDoc && (modal === 'invoice' || modal === 'receipt') && (
+          <BillEditModal inv={viewInv} isDaily={viewInv._isDaily} type={modal} onClose={() => setEditingBill(false)} />
         )}
       </Suspense>
     </div>

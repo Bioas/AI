@@ -11,6 +11,7 @@ import ReceiptPreview from './ReceiptPreview'
 import ReloadButton from './ui/reload-button'
 import Select from './ui/select'
 import Modal from './ui/modal'
+import BillEditModal from './BillEditModal'
 
 const HEADERS = ['วันที่', 'เลขที่เอกสาร', 'ประเภท', 'ห้อง', 'ชื่อลูกค้า', 'รวม', 'จัดการ']
 
@@ -103,6 +104,7 @@ export default function Documents() {
   const [activeTab, setActiveTab] = useState('invoice')
   const [actionId, setActionId] = useState(null)
   const [confirmDeleteDoc, setConfirmDeleteDoc] = useState(null)
+  const [editDoc, setEditDoc] = useState(null)
   const [viewMode, setViewMode] = useState('month')
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
 
@@ -301,6 +303,7 @@ export default function Documents() {
                           <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-neutral-100">
                             <span className="text-sm font-bold text-neutral-900">{(inv.total || 0).toLocaleString()} บาท</span>
                             <div className="flex items-center gap-2">
+                              <button onClick={() => setEditDoc({ inv: toPreviewInv(inv, activeTab), isDaily })} className="h-8 px-3 rounded-lg text-xs font-medium bg-white text-neutral-600 hover:bg-neutral-50 transition-colors border border-neutral-200">แก้ไข</button>
                               <button onClick={() => handleView(toPreviewInv(inv, activeTab))} className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors border ${isInvoice ? BUTTON_VIEW : BUTTON_RECEIPT}`}>ดู</button>
                               <button onClick={() => handleDelete(inv)} disabled={actionId === inv.id} className="h-8 px-3 rounded-lg text-xs font-medium bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors border border-rose-100 disabled:opacity-50">
                                 {actionId === inv.id ? '...' : 'ลบ'}
@@ -332,6 +335,7 @@ export default function Documents() {
                       </td>
                       <td className="hidden md:table-cell px-4 py-3.5">
                         <div className="flex gap-1.5">
+                          <button onClick={() => setEditDoc({ inv: toPreviewInv(inv, activeTab), isDaily })} className="h-8 px-3.5 rounded-lg text-xs font-medium bg-white text-neutral-600 hover:bg-neutral-50 transition-colors border border-neutral-200">แก้ไข</button>
                           <button onClick={() => handleView(toPreviewInv(inv, activeTab))} className={`h-8 px-3.5 rounded-lg text-xs font-medium transition-colors border ${isInvoice ? BUTTON_VIEW : BUTTON_RECEIPT}`}>ดู</button>
                           <button onClick={() => handleDelete(inv)} disabled={actionId === inv.id} className="h-8 px-3.5 rounded-lg text-xs font-medium bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors border border-rose-100 disabled:opacity-50">
                             {actionId === inv.id ? '...' : 'ลบ'}
@@ -346,6 +350,9 @@ export default function Documents() {
           )}
         </CardContent>
       </Card>
+      {editDoc && (
+        <BillEditModal inv={editDoc.inv} isDaily={editDoc.isDaily} type={activeTab} onClose={() => setEditDoc(null)} />
+      )}
       {confirmDeleteDoc && (
         <Modal open={true} onClose={() => setConfirmDeleteDoc(null)} maxWidth="max-w-md">
           <div className="p-5">

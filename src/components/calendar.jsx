@@ -16,7 +16,7 @@ const BOOKING_COLORS = ['#dcfce7', '#e0f2fe', '#fef3c7', '#ffe4e6', '#f3e8ff', '
 
 export default function Calendar() {
   const navigate = useNavigate()
-  const { rooms, residents, toast, fetchRooms, fetchResidents, calcInv, setViewInv, setModal } = useApp()
+  const { rooms, residents, toast, fetchRooms, fetchResidents, calcInv, saveInvoice, setViewInv, setModal } = useApp()
   const today = new Date()
   const [viewDate, setViewDate] = useState(new Date())
   const [showAdd, setShowAdd] = useState(false)
@@ -255,9 +255,10 @@ export default function Calendar() {
   }, [])
 
   // เปิดบิลของการจองที่เลือก เพื่อพิมพ์หรือดาวน์โหลด
-  const openBill = (type) => {
-    const room = rooms.find(r => r.id === detailRoomId)
+  const openBill = async (type) => {
     const guest = residents.find(r => r.id === detailResidentId)
+    // เช็คเอาท์แล้วการจองไม่ผูกกับห้อง จึงหาห้องจากเลขห้องแทน
+    const room = rooms.find(r => r.id === detailRoomId) || rooms.find(r => guest?.roomNumber && roomLabel(r) === guest.roomNumber)
     if (!room || !guest?.moveInDate) { toast('ไม่พบข้อมูลการจอง', true); return }
     const checkIn = guest.moveInDate.slice(0, 10)
     const inv = calcInv(room, checkIn.slice(0, 7), guest)
@@ -266,7 +267,9 @@ export default function Calendar() {
       ? inv.docNo.replace(/^(INV|REC)-/, `${prefix}-`)
       : `${prefix}-${room.roomCode || roomLabel(room)}-${checkIn.replace(/-/g, '')}`
     setShowDetail(false)
-    setViewInv({ ...inv, docNumber, _isDaily: true })
+    // บันทึกลงหน้าเอกสารครั้งแรกที่ออกบิล เพื่อให้กลับมาแก้ไขได้
+    if (!inv._saved) await saveInvoice(room, { ...inv, docNo: docNumber.replace(/^REC-/, 'INV-') }, false)
+    setViewInv({ ...inv, docNumber, _isDaily: true, residentId: guest.id, _booking: { roomId: room.id, checkIn } })
     setModal(type)
   }
 
@@ -284,6 +287,7 @@ export default function Calendar() {
         roomId: formRoom, moveInDate: formCheckIn, moveOutDate: formCheckOut,
         deposit: formDeposit, licensePlate: '', emergencyContact: '', emergencyPhone: '',
         lineUserId: '', rentalType: 'daily', tenantType: formTenantType,
+        extraBed: formExtraBed, discount: formDiscount,
         note: formNote,
       })
       await api('/api/rooms', 'PUT', {
@@ -307,14 +311,17 @@ export default function Calendar() {
     if (formCheckOut <= formCheckIn) { toast('วันเช็คเอาท์ต้องมากกว่าวันเช็คอิน', true); return }
     setSaving(true)
     try {
+      const current = residents.find(r => r.id === detailResidentId)
       await api('/api/residents', 'PUT', {
+        ...current,
+        extraBed: formExtraBed, discount: formDiscount,
         id: detailResidentId, name: formName.trim(),
         moveInDate: formCheckIn, moveOutDate: formCheckOut,
-        roomId: detailRoomId, rentalType: 'daily',
+        roomId: detailRoomId || '', rentalType: 'daily',
         deposit: formDeposit, note: formNote,
       })
       const room = rooms.find(r => r.id === detailRoomId)
-      if (room) {
+      if (room && room.residentId === detailResidentId) {
         await api('/api/rooms', 'PUT', {
           id: detailRoomId, roomNumber: room.roomNumber, roomCode: room.roomCode || '',
           rentPrice: room.rentPrice, rentalType: 'daily', roomType: room.roomType,
@@ -827,7 +834,7 @@ export default function Calendar() {
                 </div>
                 <div className="py-2.5 sm:py-3 flex justify-between">
                   <dt className="text-xs sm:text-sm text-neutral-500">เตียงเสริม</dt>
-                  <dd className="text-xs sm:text-sm font-medium text-neutral-800">{room.extraBed || 0} เตียง</dd>
+                  <dd className="text-xs sm:text-sm font-medium text-neutral-800">{(room.residentId === resident.id ? room.extraBed : resident.extraBed) || 0} เตียง</dd>
                 </div>
                 <div className="py-2.5 sm:py-3 flex justify-between">
                   <dt className="text-xs sm:text-sm text-neutral-500">มัดจำ</dt>
@@ -841,10 +848,10 @@ export default function Calendar() {
                   <dt className="text-xs sm:text-sm text-neutral-500">เช็คเอาท์</dt>
                   <dd className="text-xs sm:text-sm font-medium text-neutral-800">{formatDate(resident.moveOutDate)}</dd>
                 </div>
-                {room.discount > 0 && (
+                {(room.residentId === resident.id ? room.discount : resident.discount) > 0 && (
                   <div className="py-2.5 sm:py-3 flex justify-between">
                     <dt className="text-xs sm:text-sm text-neutral-500">ส่วนลด</dt>
-                    <dd className="text-xs sm:text-sm font-medium text-rose-600">{room.discount.toLocaleString()} บาท</dd>
+                    <dd className="text-xs sm:text-sm font-medium text-rose-600">{(room.residentId === resident.id ? room.discount : resident.discount).toLocaleString()} บาท</dd>
                   </div>
                 )}
                 {resident?.note && (
@@ -879,14 +886,15 @@ export default function Calendar() {
                 <button onClick={() => { setShowDetail(false); setDetailRoomId(null); setDetailResidentId(null); setIsEditingDetail(false) }}
                   className="h-9 sm:h-10 px-4 sm:px-5 rounded-xl text-sm font-medium text-neutral-500 hover:bg-neutral-100 transition-colors">ปิด</button>
                 <button onClick={() => {
-                  const rm = rooms.find(r => r.id === detailRoomId)
                   const rs = residents.find(r => r.id === detailResidentId)
+                  const rm = rooms.find(r => r.id === detailRoomId) || rooms.find(r => rs?.roomNumber && roomLabel(r) === rs.roomNumber)
                   if (rm && rs) {
+                    const extras = rm.residentId === rs.id ? rm : rs
                     setFormName(rs.name || '')
                     setFormCheckIn(rs.moveInDate ? rs.moveInDate.split('T')[0] : '')
                     setFormCheckOut(rs.moveOutDate ? rs.moveOutDate.split('T')[0] : '')
-                    setFormExtraBed(rm.extraBed || 0)
-                    setFormDiscount(rm.discount || 0)
+                    setFormExtraBed(extras.extraBed || 0)
+                    setFormDiscount(extras.discount || 0)
                     setFormDeposit(rs.deposit || 0)
                     setFormNote(rs?.note || '')
                   }

@@ -35,10 +35,16 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'ต้องมี roomId และ month' })
     }
 
-    const existing = await db.collection('invoices').findOne({ roomId, month })
+    // ห้องรายวันมีหลายการจองต่อเดือนได้ จึงแยกเอกสารตามผู้พักเมื่อส่ง residentId มา
+    const sameMonth = await db.collection('invoices').find({ roomId, month }).toArray()
+    const { residentId, moveInDate } = req.body
+    const existing = residentId
+      ? sameMonth.find(x => x.residentId === residentId) ||
+        sameMonth.find(x => !x.residentId && x.moveInDate && x.moveInDate.slice(0, 10) === (moveInDate || '').slice(0, 10))
+      : sameMonth[0]
     if (existing) {
       await db.collection('invoices').updateOne(
-        { roomId, month },
+        { id: existing.id },
         { $set: { ...req.body, updatedAt: new Date().toISOString() } }
       )
       return res.status(200).json({ ...req.body, id: existing.id })

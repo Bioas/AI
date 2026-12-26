@@ -107,6 +107,8 @@ router.post('/', async (req, res) => {
       companyAddress: req.body.companyAddress?.trim() || '',
       companyTaxId: req.body.companyTaxId || '',
       note: req.body.note?.trim() || '',
+      extraBed: Number(req.body.extraBed) || 0,
+      discount: Number(req.body.discount) || 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }
@@ -177,7 +179,18 @@ router.put('/', async (req, res) => {
       companyAddress: (data.companyAddress || '').trim(),
       companyTaxId: data.companyTaxId || '',
       note: data.note?.trim() || '',
+      extraBed: Number(data.extraBed ?? oldResident?.extraBed) || 0,
+      discount: Number(data.discount ?? oldResident?.discount) || 0,
       updatedAt: new Date().toISOString(),
+    }
+
+    // ก่อนย้ายออก เก็บเตียงเสริม/ส่วนลดของห้องไว้กับการจอง เพราะห้องจะถูกล้างค่า
+    if (oldResident?.roomId && oldResident.roomId !== newRoomId) {
+      const oldRoom = await db.collection('rooms').findOne({ id: oldResident.roomId })
+      if (oldRoom?.residentId === id) {
+        update.extraBed = Number(oldRoom.extraBed) || 0
+        update.discount = Number(oldRoom.discount) || 0
+      }
     }
 
     if (oldResident?.roomId && oldResident.roomId !== newRoomId) {

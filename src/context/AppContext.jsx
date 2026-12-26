@@ -99,8 +99,12 @@ export function AppProvider({ children }) {
   // guest: ออกบิลให้การจองที่ระบุ (ห้องรายวันมีได้หลายการจอง) แทนผู้พักล่าสุดของห้อง
   const calcInv = useCallback((room, m, guest) => {
       const saved = guest
-        ? invoices.find(x => x.roomId === room.id && x.moveInDate && x.moveInDate.slice(0, 10) === (guest.moveInDate || '').slice(0, 10))
-        : invoices.find(x => x.roomId === room.id && x.month && x.month.startsWith(m))
+        ? invoices.find(x => x.roomId === room.id && (x.residentId
+            ? x.residentId === guest.id
+            : x.moveInDate && x.moveInDate.slice(0, 10) === (guest.moveInDate || '').slice(0, 10)))
+        // ไม่หยิบเอกสารของการจองอื่นในห้องเดียวกันมาแทนผู้พักปัจจุบัน
+        : invoices.find(x => x.roomId === room.id && x.month && x.month.startsWith(m) &&
+            (!x.residentId || !room.residentId || x.residentId === room.residentId))
       if (saved) {
         const resData = residents.find(r => r.id === saved.residentId)
         return {
@@ -127,6 +131,7 @@ export function AppProvider({ children }) {
           companyTaxId: saved.companyTaxId || resData?.companyTaxId || '',
           commonFee: saved.commonFee || 0,
           internetFee: saved.internetFee || 0,
+          residentId: saved.residentId || '',
           items: saved.items, docDate: saved.docDate || '', docNo: saved.docNo || '',
           _saved: true, _id: saved.id,
         }
@@ -138,8 +143,8 @@ export function AppProvider({ children }) {
     const wu = Math.max(0, Number(cur.water || 0) - Number(prev.water || 0))
     const waterCost = calcWaterCost(wu, settings.rateWater, settings)
     const resident = guest || (room.residentId ? residents.find(r => r.id === room.residentId) : null)
-    // เตียงเสริมและส่วนลดเก็บที่ห้อง จึงเป็นของผู้พักล่าสุดเท่านั้น
-    const ownsRoomExtras = !guest || guest.id === room.residentId
+    // ผู้พักปัจจุบันใช้ค่าจากห้อง การจองอื่น/เช็คเอาท์แล้วใช้ค่าที่เก็บไว้กับการจอง
+    const extras = !guest || guest.id === room.residentId ? room : guest
     const roomNumber = room.roomNumber || room.number
     const rentPrice = room.rentPrice || room.rent
     const cf = settings.commonFee || 0
@@ -158,10 +163,10 @@ export function AppProvider({ children }) {
       rent = days * rentPrice
     }
 
-    const extraBedCount = ownsRoomExtras ? Number(room.extraBed) || 0 : 0
+    const extraBedCount = Number(extras.extraBed) || 0
     const extraBedRate = Number(settings.extraBedRate) || 200
     const extraBedCost = isDaily ? extraBedCount * extraBedRate : 0
-    const discount = ownsRoomExtras ? Number(room.discount) || 0 : 0
+    const discount = Number(extras.discount) || 0
     return {
       room: roomNumber, tenant: resident?.name || room.tenantName || 'ไม่ระบุ',
       phone: resident?.phone || room.tenantPhone || '',
@@ -179,6 +184,7 @@ export function AppProvider({ children }) {
       companyName: resident?.companyName || '',
       companyAddress: resident?.companyAddress || '',
       companyTaxId: resident?.companyTaxId || '',
+      residentId: guest?.id || '',
       _saved: false,
     }
   }, [meters, residents, settings, invoices])
@@ -213,6 +219,8 @@ export function AppProvider({ children }) {
         commonFee: (inv._saved ? inv.commonFee : settings.commonFee) || 0,
         internetFee: (inv._saved ? inv.internetFee : settings.internetFee) || 0,
         ...(inv.items ? { items: inv.items } : {}),
+        ...(inv.residentId ? { residentId: inv.residentId } : {}),
+        ...(inv.docNo ? { docNo: inv.docNo } : {}),
         moveInDate: inv.moveInDate || resident?.moveInDate || '',
         moveOutDate: inv.moveOutDate || resident?.moveOutDate || '',
         tenantType: inv.tenantType || resident?.tenantType || 'individual',

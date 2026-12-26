@@ -99,7 +99,12 @@ async function runAutoCheckout() {
           // Clear this resident's roomId
           await db.collection('residents').updateOne(
             { id: resident.id },
-            { $set: { roomId: '', updatedAt: now.toISOString() } }
+            {
+              $set: {
+                roomId: '', updatedAt: now.toISOString(),
+                ...(room.residentId === resident.id ? { extraBed: Number(room.extraBed) || 0, discount: Number(room.discount) || 0 } : {}),
+              },
+            }
           )
           // Only clear room's residentId if it matches this resident
           if (room.residentId === resident.id) {
